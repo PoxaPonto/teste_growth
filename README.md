@@ -2,6 +2,31 @@
 
 Chatbot de cobrança e autoatendimento para associados, com passagem para atendente humano.
 
-Stack: React, Node.js + TypeScript e PostgreSQL.
+Stack: React, Node.js + TypeScript e PostgreSQL. **Em desenvolvimento.**
 
-O desenvolvimento acontece na branch `integrassao` e só vem para a `main` depois de validado.
+## Como rodar
+
+Precisa de Node.js 22+ e do Docker aberto.
+
+```bash
+git clone -b integrassao https://github.com/PoxaPonto/teste_growth.git
+cd teste_growth
+npm install
+npm run setup
+npm start
+```
+
+O `setup` gera o `.env`, sobe o banco e mostra as senhas do atendente e do administrador. Depois, abra http://127.0.0.1:5173.
+
+## Estrutura
+
+| Pasta | O que é |
+|---|---|
+| `apps/api` | Backend, monólito modular: regras, agente e integração com o ERP |
+| `apps/erp-sim` | Simulador do ERP, em processo separado |
+| `apps/web` | Chat do associado, painel do atendente e configuração |
+
+## Documentos
+
+- [DECISOES.md](DECISOES.md)
+- [CORTES.md](CORTES.md)

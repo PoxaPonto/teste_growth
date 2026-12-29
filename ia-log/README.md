@@ -77,5 +77,5 @@ Estes não fui eu que percebi. Apareceram nos testes, nos evals ou na auditoria 
 
 ## O que ainda não foi conferido
 
-- Os 39 casos com a IA não rodaram depois da auditoria, porque a cota diária do Gemini acabou. Veja o [EVALS.md](../EVALS.md).
 - Nenhum modelo pago foi testado.
+- O tempo de resposta ficou acima de 8 s no Gemini gratuito. Veja o [EVALS.md](../EVALS.md).

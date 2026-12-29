@@ -317,6 +317,8 @@ Criaria um painel para administrar as regras de negócio, com histórico de alte
 - (103.732 × 0,10 + 1.894 × 0,50) ÷ 1.000.000 × 5,80 ÷ 27 = **R$ 0,0024**.
 - O gasto das conversas que foram para humano também entra na conta.
 
+**Rodada final, na versão entregue:** 39 de 39 casos, com 97.104 tokens de entrada, 1.835 de saída e 26 conversas resolvidas sem humano. O custo ficou em R$ 0,0075 no Gemini e R$ 0,0024 estimado no `gpt-6-luna`. O p95 foi de 11,1 s e a mediana, 4,8 s. A conclusão é a mesma: o custo cabe com folga e a latência ainda não.
+
 **O que já foi feito pela latência:** a dívida é consultada logo após a verificação, as consultas ao ERP rodam juntas e a proposta de acordo sai do código, sem outra chamada à IA.
 
 ### Por quê
@@ -363,6 +365,8 @@ O comando `npm run eval` mede resultado, tokens, custo e latência. Critério pa
 - Até R$ 0,10 por conversa resolvida e p95 de até 8 s.
 
 **Atinge hoje?** Não. Na última rodada, os 24 casos críticos e os 15 demais passaram, e o custo ficou bem abaixo do limite. Mas o p95 foi de 11,5 s, e o modelo de produção ainda não foi testado. Detalhes em [EVALS.md](EVALS.md).
+
+A rodada final, feita depois da auditoria de segurança, repetiu o resultado: 39 de 39 casos, com p95 de 11,1 s.
 
 **Depois de publicado:** a tela de métricas mostra conversas resolvidas, passagens para atendente e seus motivos, tempo de resposta e custo, e avisa quando o tempo ou o custo passa do limite. Os evals mostram se o agente está pronto; as métricas mostram se ele continua bem com conversas reais.
 

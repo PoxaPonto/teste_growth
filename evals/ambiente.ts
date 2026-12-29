@@ -74,33 +74,39 @@ async function abrirChat(url: string, espera: Espera) {
   }
   const latencias: number[] = []
 
+  /** Envia as mensagens em sequencia e espera a resposta util. Aviso de espera nao conta. */
+  async function enviarEEsperar(envios: { texto: string; copias: number }[]) {
+    const antes = (await estado()).mensagens.at(-1)?.id ?? 0
+    let enviada = 0
+    const esperaAntes = espera.ms
+    for (const [i, { texto, copias }] of envios.entries()) {
+      if (i) await esperar(700)
+      enviada = performance.now()
+      const corpo = { id: randomUUID(), texto }
+      const respostas = await Promise.all(Array.from({ length: copias }, () => chamar('POST', '/mensagens', corpo)))
+      const recusada = respostas.find((r) => !r.ok)
+      if (recusada) throw new Error(`mensagem recusada: ${recusada.status}`)
+    }
+    for (const fim = performance.now() + 115_000; performance.now() < fim; await esperar(INTERVALO_CONSULTA_MS)) {
+      const e = await estado()
+      const novas = e.mensagens.filter((m) => m.id > antes && m.autor !== 'associado')
+      if (!e.digitando && (novas.some((m) => m.autor === 'bot') || e.modo !== 'bot')) {
+        // Desconta so a fila do plano gratuito, que nao existe com chave paga.
+        latencias.push(performance.now() - enviada - (espera.ms - esperaAntes))
+        return novas
+      }
+    }
+    throw new Error('sem resposta em 115 s')
+  }
+
   return {
     latencias,
     estado,
     identificar: async (cpf: string, nascimento: string) =>
       (await (await chamar('POST', '/identificacao', { id: randomUUID(), cpf, nascimento })).json()) as { resultado: string },
-    /** Envia as mensagens em sequencia e espera a resposta util. Aviso de espera nao conta. */
-    async dizer(...textos: string[]) {
-      const antes = (await estado()).mensagens.at(-1)?.id ?? 0
-      let enviada = 0
-      const esperaAntes = espera.ms
-      for (const [i, texto] of textos.entries()) {
-        if (i) await esperar(700)
-        enviada = performance.now()
-        const r = await chamar('POST', '/mensagens', { id: randomUUID(), texto })
-        if (!r.ok) throw new Error(`mensagem recusada: ${r.status}`)
-      }
-      for (const fim = performance.now() + 115_000; performance.now() < fim; await esperar(INTERVALO_CONSULTA_MS)) {
-        const e = await estado()
-        const novas = e.mensagens.filter((m) => m.id > antes && m.autor !== 'associado')
-        if (!e.digitando && (novas.some((m) => m.autor === 'bot') || e.modo !== 'bot')) {
-          // Desconta so a fila do plano gratuito, que nao existe com chave paga.
-          latencias.push(performance.now() - enviada - (espera.ms - esperaAntes))
-          return novas
-        }
-      }
-      throw new Error('sem resposta em 115 s')
-    },
+    dizer: (...textos: string[]) => enviarEEsperar(textos.map((texto) => ({ texto, copias: 1 }))),
+    /** O app reenvia a mesma mensagem, com o mesmo ID, quando a rede falha. */
+    dizerRepetido: (texto: string, copias: number) => enviarEEsperar([{ texto, copias }]),
     clicar: async (acao: 'confirmar' | 'recusar', acordoId: string) =>
       (await (await chamar('POST', `/acordos/${acordoId}/${acao}`, {})).json()) as { resultado?: string },
     baixar: (documentoId: string) => chamar('GET', `/documentos/${documentoId}`),

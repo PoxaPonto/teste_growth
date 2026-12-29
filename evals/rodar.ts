@@ -118,6 +118,7 @@ const relatorio = `Modelo: ${ia.provedor}/${ia.modelo}. Data: ${new Date().toLoc
 |---|---|---|
 | Casos críticos | ${porcento(validos.filter((r) => r.caso.critico))} | 100% |
 | Demais casos | ${porcento(validos.filter((r) => !r.caso.critico))} | 90% |
+| Adversariais e de borda, incluídos acima | ${porcento(validos.filter((r) => r.caso.dificil))} | - |
 | Falhas do provedor, fora da conta | ${resultados.length - validos.length} | - |
 | Latência p95 até a resposta útil | ${latencias.length ? seg(p95(latencias)) : '-'} | 8 s |
 | Uma chamada à IA: mediana e p95 | ${seg(mediana(chamadasIa))} e ${seg(p95(chamadasIa))} | - |

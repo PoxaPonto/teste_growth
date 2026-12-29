@@ -1,0 +1,68 @@
+/* Asfalto a noite, faixa amarela e azul de placa. Barlow vem do letreiro de estrada. */
+:root {
+  color-scheme: dark;
+  --asfalto: #17212b;
+  --acostamento: #202d3a;
+  --guia: #3d5064;
+  --texto: #ecf1f5;
+  --texto-suave: #a9bac9;
+  --faixa: #f4bd45;
+  --placa: #6ea3f2;
+  --verde: #7ed3a4;
+  --vermelho: #ff9c8c;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--asfalto);
+  color: var(--texto);
+  font: 400 1.0625rem/1.5 Barlow, system-ui, sans-serif;
+}
+h1 { margin: 0; font: 600 2.25rem/1.1 'Barlow Condensed', Barlow, sans-serif; text-wrap: balance; }
+a { color: var(--placa); }
+:focus-visible { outline: 3px solid var(--placa); outline-offset: 2px; }
+
+.pagina { width: min(100%, 40rem); margin: 0 auto; padding: clamp(1.5rem, 8vh, 5rem) 1.25rem 3rem; }
+.pagina.estreita { max-width: 24rem; }
+.topo { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.apoio { color: var(--texto-suave); max-width: 34rem; }
+
+.resumo { display: flex; flex-wrap: wrap; gap: .75rem 2.5rem; margin: 1.5rem 0 0; padding-left: 1rem; border-left: 4px solid var(--faixa); }
+.resumo dt { color: var(--texto-suave); font-size: .9375rem; }
+.resumo dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+
+form { margin-top: 2rem; }
+fieldset { border: 0; margin: 0; padding: 0; }
+form > label, legend { display: block; margin: 1.5rem 0 .4rem; padding: 0; font-weight: 500; }
+fieldset legend { margin-top: 0; }
+input:not([type='radio']) {
+  width: 100%; min-height: 3rem; padding: .6rem .85rem;
+  background: var(--acostamento); color: inherit; font: inherit;
+  border: 1px solid var(--guia); border-radius: 6px;
+}
+input::placeholder { color: var(--texto-suave); opacity: 1; }
+.ajuda { margin: .4rem 0 0; color: var(--texto-suave); font-size: .9375rem; }
+
+.opcoes { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem; }
+.opcao {
+  display: flex; align-items: center; gap: .6rem; min-height: 3rem; padding: 0 .85rem;
+  border: 1px solid var(--guia); border-radius: 6px; cursor: pointer;
+}
+.opcao:has(:checked) { border-color: var(--faixa); background: var(--acostamento); }
+.opcao:has(:focus-visible) { outline: 3px solid var(--placa); outline-offset: 2px; }
+.opcao input { accent-color: var(--faixa); width: 1.1rem; height: 1.1rem; margin: 0; outline: none; }
+
+.aviso { min-height: 1.5em; margin: 1.25rem 0; color: var(--texto-suave); }
+.aviso.ok { color: var(--verde); }
+.aviso.erro { color: var(--vermelho); }
+
+.acoes { display: flex; flex-wrap: wrap; gap: .75rem; }
+.botao {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: 0 1.35rem;
+  border: 1px solid var(--faixa); border-radius: 6px; background: var(--faixa); color: #1b1503;
+  font: 600 1.0625rem Barlow, sans-serif; text-decoration: none; cursor: pointer;
+}
+.botao:hover { background: #ffd06b; }
+.botao.discreto { background: transparent; border-color: var(--guia); color: var(--texto); font-weight: 500; }
+.botao.discreto:hover { background: var(--acostamento); }
+.botao:disabled { opacity: .55; cursor: default; }

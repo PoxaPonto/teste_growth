@@ -10,6 +10,21 @@ import { listarMensagens, receberMensagem } from '../mensagens/servico.ts'
 import { buscarPorToken, criarConversa, encerrarConversa, type Conversa } from './repositorio.ts'
 
 const COOKIE = 'sessao_associado'
+/** Por conversa. A tela consulta ate 60 vezes por minuto. */
+const REQUISICOES_POR_MINUTO = 300
+
+/** Conta por minuto, em memoria. Zerar tudo junto evita guardar conversa antiga. */
+function criarLimite(maximo: number) {
+  let minuto = 0
+  let usos = new Map<string, number>()
+  return (chave: string) => {
+    const agora = Math.floor(Date.now() / 60_000)
+    if (agora !== minuto) { minuto = agora; usos = new Map() }
+    const n = (usos.get(chave) ?? 0) + 1
+    usos.set(chave, n)
+    return n <= maximo
+  }
+}
 
 interface Dependencias {
   pool: pg.Pool
@@ -20,10 +35,15 @@ interface Dependencias {
 
 /** Canal web do associado. A conversa vem sempre do cookie, nunca de um ID na requisicao. */
 export function rotasDoAssociado(app: FastifyInstance, { pool, identificacao, cobranca, acordos }: Dependencias) {
+  const dentroDoLimite = criarLimite(REQUISICOES_POR_MINUTO)
   const exigirConversa = async (req: FastifyRequest, resposta: FastifyReply): Promise<Conversa | null> => {
     const token = req.cookies[COOKIE]
     const conversa = token ? await buscarPorToken(pool, token) : null
     if (!conversa) await resposta.code(401).send({ erro: 'sessao_expirada' })
+    else if (!dentroDoLimite(conversa.id)) {
+      await resposta.code(429).header('retry-after', '60').send({ erro: 'muitas_requisicoes' })
+      return null
+    }
     return conversa
   }
   const limite = (max: number) => ({ config: { rateLimit: { max, timeWindow: '1 minute' } } })
@@ -53,7 +73,7 @@ export function rotasDoAssociado(app: FastifyInstance, { pool, identificacao, co
   })
 
   // `id` nasce no cliente e se repete no reenvio, para nada contar duas vezes.
-  app.post('/api/conversa/mensagens', limite(120), async (req, resposta) => {
+  app.post('/api/conversa/mensagens', limite(600), async (req, resposta) => {
     const { id, texto } = z.object({ id: z.uuid(), texto: z.string().trim().min(1).max(1000) }).parse(req.body)
     const conversa = await exigirConversa(req, resposta)
     if (!conversa) return resposta
@@ -83,7 +103,7 @@ export function rotasDoAssociado(app: FastifyInstance, { pool, identificacao, co
   const idDoCaminho = z.object({ id: z.uuid() })
 
   // O acordo so nasce deste clique; a IA nao tem como chamar esta rota.
-  app.post('/api/conversa/acordos/:id/confirmar', limite(30), async (req, resposta) => {
+  app.post('/api/conversa/acordos/:id/confirmar', limite(120), async (req, resposta) => {
     const { id } = idDoCaminho.parse(req.params)
     const conversa = await exigirConversa(req, resposta)
     if (!conversa) return resposta
@@ -92,14 +112,14 @@ export function rotasDoAssociado(app: FastifyInstance, { pool, identificacao, co
     return r ?? resposta.code(404).send({ erro: 'nao_encontrado' })
   })
 
-  app.post('/api/conversa/acordos/:id/recusar', limite(30), async (req, resposta) => {
+  app.post('/api/conversa/acordos/:id/recusar', limite(120), async (req, resposta) => {
     const { id } = idDoCaminho.parse(req.params)
     const conversa = await exigirConversa(req, resposta)
     if (!conversa) return resposta
     return { ok: await acordos.recusar(id, conversa.id) }
   })
 
-  app.get('/api/conversa/documentos/:id', limite(30), async (req, resposta) => {
+  app.get('/api/conversa/documentos/:id', limite(120), async (req, resposta) => {
     const { id } = idDoCaminho.parse(req.params)
     const conversa = await exigirConversa(req, resposta)
     if (!conversa) return resposta

@@ -362,3 +362,20 @@ test('metricas: so administrador, e os numeros batem com as conversas', async ()
   assert.equal((await admin.chamar('GET', URL)).json().custo.total, null)
   assert.equal((await admin.chamar('GET', '/api/admin/metricas?dias=9999')).statusCode, 400)
 })
+
+test('limite por conversa: uma exagerada para, e outra no mesmo IP continua', async () => {
+  // Longe da virada do minuto, quando a conta zera.
+  if (new Date().getSeconds() > 52) await new Promise((ok) => setTimeout(ok, 8500))
+  const remoteAddress = '10.0.9.9'
+  const criar = async () => {
+    const r = await app.inject({ method: 'POST', url: '/api/conversa', remoteAddress })
+    const cookies = { [r.cookies[0]!.name]: r.cookies[0]!.value }
+    return () => app.inject({ method: 'GET', url: '/api/conversa', remoteAddress, cookies })
+  }
+  const [exagerada, normal] = [await criar(), await criar()]
+  const status = []
+  for (let i = 0; i < 31; i++) status.push(...(await Promise.all(Array.from({ length: 10 }, exagerada))).map((r) => r.statusCode))
+  assert.equal(status.filter((s) => s === 200).length, 300)
+  assert.equal(status.filter((s) => s === 429).length, 10)
+  assert.equal((await normal()).statusCode, 200)
+})

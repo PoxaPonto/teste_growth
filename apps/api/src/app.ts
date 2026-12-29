@@ -60,8 +60,9 @@ export async function criarApp({ pool, senhas, servicos, logger = false, demonst
   // Imagem crua, sem formulario. O limite de 5 MB vale so na rota de comprovantes.
   app.addContentTypeParser(TIPOS_ACEITOS, { parseAs: 'buffer' }, (_req, corpo, pronto) => pronto(null, corpo))
   await app.register(cookie)
-  // Limite por IP. A tela consulta a conversa a cada segundo.
-  await app.register(rateLimit, { max: 300, timeWindow: '1 minute' })
+  // Teto por IP, folgado porque muitos celulares podem sair pelo mesmo. O limite de cada
+  // conversa fica em conversas/rotas.ts; login e conversa nova tem limites proprios, menores.
+  await app.register(rateLimit, { max: 3000, timeWindow: '1 minute' })
 
   app.get('/api/saude', async (_req, resposta) => {
     try {

@@ -1,5 +1,6 @@
 import { setTimeout as esperar } from 'node:timers/promises'
 import { z } from 'zod'
+import { criarVagas, SemVaga } from '../lib/vagas.ts'
 
 /** O ERP falhou, demorou ou respondeu algo inesperado. Nunca significa "nao encontrado". */
 export class ErroErp extends Error {}
@@ -57,11 +58,18 @@ export interface ClienteErp {
   baixarPdf(url: string): Promise<Buffer | null>
 }
 
-interface Opcoes { timeoutMs?: number; esperaRepeticaoMs?: number }
+interface Opcoes {
+  timeoutMs?: number
+  esperaRepeticaoMs?: number
+  /** Chamadas ao mesmo tempo, por processo. Protege o ERP nos picos. */
+  simultaneas?: number
+  esperaVagaMs?: number
+}
 
 export function criarClienteErp(urlBase: string, opcoes: Opcoes = {}): ClienteErp {
   // Os picos do ERP chegam a 10 s.
-  const { timeoutMs = 12_000, esperaRepeticaoMs = 200 } = opcoes
+  const { timeoutMs = 12_000, esperaRepeticaoMs = 200, simultaneas = 20, esperaVagaMs = 10_000 } = opcoes
+  const comVaga = criarVagas(simultaneas, esperaVagaMs)
 
   /**
    * So para o que pode ser repetido sem dano: tenta de novo uma vez em 5xx ou queda de conexao.
@@ -72,15 +80,20 @@ export function criarClienteErp(urlBase: string, opcoes: Opcoes = {}): ClienteEr
       let resposta: Response | undefined
       let demorou = false
       try {
-        resposta = await fetch(urlBase + caminho, { method, signal: AbortSignal.timeout(timeoutMs) })
-        if (resposta.status === 404 || resposta.status === 409) return null
-        if (resposta.ok) {
-          const corpo = esquema.safeParse(await resposta.json())
+        // O tempo limite so comeca a contar depois de ter a vaga.
+        const [r, dados] = await comVaga(async () => {
+          resposta = await fetch(urlBase + caminho, { method, signal: AbortSignal.timeout(timeoutMs) })
+          return [resposta, resposta.ok ? await resposta.json() as unknown : null] as const
+        })
+        if (r.status === 404 || r.status === 409) return null
+        if (r.ok) {
+          const corpo = esquema.safeParse(dados)
           if (corpo.success) return corpo.data
           throw new ErroErp('Resposta do ERP fora do formato')
         }
       } catch (erro) {
         if (erro instanceof ErroErp) throw erro
+        if (erro instanceof SemVaga) throw new ErroErp('ERP com consultas demais')
         demorou = (erro as Error).name === 'TimeoutError'
       }
       const repetir = !demorou && (!resposta || resposta.ok || resposta.status >= 500)
@@ -102,20 +115,26 @@ export function criarClienteErp(urlBase: string, opcoes: Opcoes = {}): ClienteEr
     /** Uma unica chamada, sem repeticao: cada POST registra um novo acordo. */
     async criarAcordo(pedido) {
       try {
-        const resposta = await fetch(`${urlBase}/acordos`, {
-          method: 'POST',
-          signal: AbortSignal.timeout(timeoutMs),
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            associado_id: pedido.associadoId, boletos: pedido.boletos,
-            parcelas: pedido.parcelas, valor_entrada: pedido.entrada / 100,
-          }),
-        })
-        if (resposta.status >= 400 && resposta.status < 500) return { situacao: 'recusado' }
-        if (resposta.status === 201) {
+        // Ja foi confirmado pelo associado, entao passa na frente das consultas.
+        return await comVaga(async (): Promise<ResultadoAcordo> => {
+          const resposta = await fetch(`${urlBase}/acordos`, {
+            method: 'POST',
+            signal: AbortSignal.timeout(timeoutMs),
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              associado_id: pedido.associadoId, boletos: pedido.boletos,
+              parcelas: pedido.parcelas, valor_entrada: pedido.entrada / 100,
+            }),
+          })
+          if (resposta.status >= 400 && resposta.status < 500) return { situacao: 'recusado' }
+          if (resposta.status !== 201) return { situacao: 'incerto' }
           return { situacao: 'criado', acordo: esquemaAcordo.parse(await resposta.json()) }
-        }
-      } catch { /* tempo esgotado, conexao caida ou resposta ilegivel */ }
+        }, true)
+      } catch (erro) {
+        // Sem vaga, o pedido nem saiu daqui: nada foi registrado.
+        if (erro instanceof SemVaga) return { situacao: 'recusado' }
+        // Tempo esgotado, conexao caida ou resposta ilegivel.
+      }
       return { situacao: 'incerto' }
     },
 
@@ -123,9 +142,11 @@ export function criarClienteErp(urlBase: string, opcoes: Opcoes = {}): ClienteEr
       if (new URL(url).origin !== new URL(urlBase).origin) throw new ErroErp('PDF fora do ERP')
       for (let tentativa = 1; tentativa <= 2; tentativa++) {
         try {
-          const r = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), redirect: 'error' })
-          if (r.status === 404) return null
-          const pdf = r.ok ? Buffer.from(await r.arrayBuffer()) : null
+          const [status, pdf] = await comVaga(async () => {
+            const r = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), redirect: 'error' })
+            return [r.status, r.ok ? Buffer.from(await r.arrayBuffer()) : null] as const
+          })
+          if (status === 404) return null
           if (pdf?.subarray(0, 5).toString() === '%PDF-') return pdf
         } catch { /* tenta de novo */ }
       }

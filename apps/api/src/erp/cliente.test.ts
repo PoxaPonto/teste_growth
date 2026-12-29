@@ -65,3 +65,27 @@ test('valores viram centavos inteiros e PDF de outro endereco e recusado', () =>
     assert.equal((await erp.valorAtualizado(1))?.total, 19883)
     await assert.rejects(erp.baixarPdf('http://169.254.169.254/x.pdf'), ErroErp)
   }, { valor_original: 189.9, multa: 3.8, juros: 5.13, total: 198.83, calculado_em: 'x' }))
+
+test('teto de chamadas: nunca passa do total; sem vaga, o acordo nem sai daqui', async () => {
+  let agora = 0, pico = 0, acordos = 0
+  const servidor = createServer((req, res) => {
+    pico = Math.max(pico, ++agora)
+    if (req.method === 'POST') acordos++
+    setTimeout(() => { agora--; res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(JOANA)) }, 60)
+  })
+  await new Promise<void>((ok) => servidor.listen(0, '127.0.0.1', ok))
+  const url = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`
+  try {
+    const erp = criarClienteErp(url, { simultaneas: 2 })
+    await Promise.all(Array.from({ length: 6 }, () => erp.buscarAssociado('1')))
+    assert.equal(pico, 2)
+    const lotado = criarClienteErp(url, { simultaneas: 1, esperaVagaMs: 10 })
+    const [primeira, segunda, acordo] = await Promise.allSettled([lotado.buscarAssociado('1'), lotado.buscarAssociado('1'), lotado.criarAcordo(PEDIDO)])
+    assert.equal(primeira.status, 'fulfilled')
+    assert.ok(segunda.status === 'rejected' && segunda.reason instanceof ErroErp)
+    assert.deepEqual(acordo.status === 'fulfilled' && acordo.value, { situacao: 'recusado' })
+    assert.equal(acordos, 0)
+  } finally {
+    servidor.close()
+  }
+})

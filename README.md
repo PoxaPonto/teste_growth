@@ -16,7 +16,9 @@ npm run setup
 npm start
 ```
 
-O `setup` gera o `.env`, sobe o banco e mostra as senhas do atendente e do administrador. Se você já tinha uma versão anterior, rode `npm run setup` de novo: ele mantém os dados e cria os usuários novos do banco. Depois, abra http://127.0.0.1:5173/admin, entre como administrador e cadastre o provedor, o modelo e a chave da IA.
+O `setup` gera o `.env`, sobe o banco e mostra as senhas do atendente e do administrador. Se você já tinha uma versão anterior, rode `npm run setup` de novo: ele mantém os dados e cria os usuários novos do banco.
+
+Depois, abra http://127.0.0.1:5173/admin, entre como administrador e cadastre o provedor, o modelo e a chave da IA.
 
 | Tela | Endereço |
 |---|---|
@@ -35,7 +37,7 @@ Ao lado do chat há uma lista com 10 associados fictícios. Clique no CPF, na da
 
 ### Prazo dos dados
 
-Conversas sem mensagem há 90 dias e comprovantes com mais de 30 são apagados sozinhos. Para mudar, defina `GUARDAR_CONVERSAS_DIAS` e `GUARDAR_COMPROVANTES_DIAS` no `.env`.
+Conversas sem mensagem há 90 dias e comprovantes com mais de 30 são apagados sozinhos. A exceção é a conversa com um acordo ainda sem confirmação do ERP, que fica guardada até um atendente resolver. Para mudar os prazos, defina `GUARDAR_CONVERSAS_DIAS` e `GUARDAR_COMPROVANTES_DIAS` no `.env`.
 
 ### Provedores de IA
 
@@ -55,7 +57,9 @@ Usa a IA cadastrada na tela de configuração. Detalhes e último resultado em [
 
 **Última rodada, no Gemini gratuito:** 39 de 39 casos passaram. O p95 da resposta foi de 11,1 s, acima da meta de 8 s.
 
-Uma rodada tem 39 conversas. No plano gratuito do Gemini, ela leva alguns minutos e usa boa parte das 500 chamadas do dia. Os testes de código não usam IA:
+Uma rodada tem 39 conversas. No plano gratuito do Gemini, ela leva alguns minutos e usa cerca de 60 das 500 chamadas do dia.
+
+Os testes de código não usam IA, mas precisam do `npm run setup` feito e do Docker aberto:
 
 ```bash
 npm test
@@ -69,7 +73,7 @@ npm test
 | Erro de senha do banco, com o projeto já instalado em outra pasta | `docker compose down -v` apaga o banco antigo e os dados dele. Depois, `npm run setup` |
 | Porta em uso | Feche o programa que usa a porta e rode `npm start` de novo |
 | Esqueci as senhas do painel | Rode `npm run setup` de novo. Ele mostra as senhas e mantém os dados |
-| O bot passa tudo para um atendente | Falta configurar a IA, ou a cota acabou. Use **Testar conexão** em `/admin` |
+| O bot passa tudo para um atendente | Falta configurar a IA, ou a cota acabou. Em `/admin`, use **Salvar e testar** ou, se já houver uma IA salva, **Testar conexão** |
 
 Para parar, use `Ctrl+C`. Para desligar também o banco, sem apagar os dados: `docker compose stop`.
 
@@ -82,9 +86,45 @@ Para parar, use `Ctrl+C`. Para desligar também o banco, sem apagar os dados: `d
 | `evals` | Casos de avaliação e o programa que os executa |
 | `apps/web` | Chat do associado, painel do atendente e configuração |
 
+## Onde encontrar
+
+### Telas da aplicação
+
+- **Chat do associado:** `/`
+- **Painel do atendente:** `/atendente`
+- **Configuração da IA:** `/admin`
+- **Métricas:** `/admin/metricas`
+
+### Principais módulos do backend
+
+| Caminho | Conteúdo |
+|---|---|
+| `apps/api/src/modules/agente/` | Agente de IA, ferramentas, instruções e validações |
+| `apps/api/src/modules/identidade/` | Identificação e validação dos associados |
+| `apps/api/src/modules/acordos/` | Regras e criação de acordos |
+| `apps/api/src/modules/cobranca/` | Serviços de cobrança |
+| `apps/api/src/modules/atendimento/` | Fluxo de atendimento humano |
+| `apps/api/src/modules/mensagens/` | Processamento e agrupamento de mensagens |
+| `apps/api/src/modules/configuracao/` | Configuração dos provedores de IA |
+| `apps/api/src/erp/` | Cliente de integração com o ERP |
+
+### Outros arquivos importantes
+
+| Caminho | Conteúdo |
+|---|---|
+| `apps/web/src/chat/Chat.tsx` | Interface do chat do associado |
+| `apps/web/src/painel/Atendimento.tsx` | Interface do painel de atendimento |
+| `apps/web/src/painel/ConfiguracaoIa.tsx` | Tela de configuração da IA |
+| `apps/web/src/painel/Metricas.tsx` | Tela de métricas |
+| `evals/casos.ts` | Casos utilizados nas avaliações |
+| `evals/rodar.ts` | Execução das avaliações |
+| `evals/ultima-execucao.json` | Resultado da última execução |
+
 ## Documentos
 
-- [DECISOES.md](DECISOES.md)
-- [EVALS.md](EVALS.md)
-- [CORTES.md](CORTES.md)
-- [ia-log](ia-log/README.md): como usei a IA, os pedidos e os erros dela
+- [DECISOES.md](DECISOES.md) — decisões técnicas e trade-offs.
+- [EVALS.md](EVALS.md) — metodologia, resultados e análise das avaliações.
+- [CORTES.md](CORTES.md) — funcionalidades não implementadas e riscos.
+- [ia-log/README.md](ia-log/README.md) — como usei a IA e os erros dela.
+- [ia-log/prompts.md](ia-log/prompts.md) — os pedidos originais.
+- [apps/erp-sim/README.md](apps/erp-sim/README.md) — documentação do simulador do ERP.

@@ -379,3 +379,25 @@ test('limite por conversa: uma exagerada para, e outra no mesmo IP continua', as
   assert.equal(status.filter((s) => s === 429).length, 10)
   assert.equal((await normal()).statusCode, 200)
 })
+
+test('limite de login: vale o IP informado pelo proxy local, e so por ele', async () => {
+  const errar = async (remoteAddress: string, origem: string) => (await app.inject({
+    remoteAddress, method: 'POST', url: '/api/painel/entrar', headers: { 'x-forwarded-for': origem }, payload: { papel: 'admin', senha: 'errada' },
+  })).statusCode
+  for (let i = 0; i < 10; i++) assert.equal(await errar('127.0.0.1', '198.51.100.7'), 401)
+  assert.equal(await errar('127.0.0.1', '198.51.100.7'), 429)
+  // Inventar um IP antes do verdadeiro nao escapa do limite, e outra pessoa nao e afetada.
+  assert.equal(await errar('127.0.0.1', '203.0.113.1, 198.51.100.7'), 429)
+  assert.equal(await errar('127.0.0.1', '198.51.100.8'), 401)
+  // Quem chega direto nao escolhe o proprio IP.
+  for (let i = 0; i < 10; i++) await errar('198.51.100.9', `192.0.2.${i}`)
+  assert.equal(await errar('198.51.100.9', '192.0.2.99'), 429)
+})
+
+test('cookie sai com Secure quando o proxy recebeu HTTPS', async () => {
+  const abrirCom = async (proto: string) => (await app.inject({
+    remoteAddress: '127.0.0.1', method: 'POST', url: '/api/conversa', headers: { 'x-forwarded-for': '198.51.100.20', 'x-forwarded-proto': proto },
+  })).cookies[0]!.secure
+  assert.equal(await abrirCom('https'), true)
+  assert.notEqual(await abrirCom('http'), true)
+})

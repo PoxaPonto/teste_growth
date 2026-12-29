@@ -45,7 +45,9 @@ export function criarServicos({ pool, erp, chaveMestra, aoFalhar }: Pick<Depende
 export type Servicos = ReturnType<typeof criarServicos>
 
 export async function criarApp({ pool, senhas, servicos, logger = false, demonstracao }: Pick<Dependencias, 'pool' | 'senhas' | 'logger' | 'demonstracao'> & { servicos: Servicos }) {
-  const app = Fastify({ logger, bodyLimit: 16 * 1024 })
+  // So um proxy na propria maquina pode dizer qual e o IP e o protocolo de quem chamou. Sem isso,
+  // todos dividiriam o mesmo limite de login, e o cookie sairia sem `Secure` atras de HTTPS.
+  const app = Fastify({ logger, bodyLimit: 16 * 1024, trustProxy: 'loopback' })
 
   app.setErrorHandler((erro, req, resposta) => {
     if (erro instanceof z.ZodError) {

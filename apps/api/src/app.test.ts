@@ -410,3 +410,16 @@ test('cookie sai com Secure quando o proxy recebeu HTTPS', async () => {
   assert.equal(await abrirCom('https'), true)
   assert.notEqual(await abrirCom('http'), true)
 })
+
+test('toda resposta leva os cabecalhos de protecao, e a imagem mantem os proprios', async () => {
+  const a = await abrir()
+  await a.identificar()
+  await a.imagem(randomUUID(), Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(20)]))
+  const { comprovante_id } = (await a.get()).json().mensagens.at(-1).anexo
+  for (const r of [await a.get(), await app.inject({ url: '/api/admin/ia' }), await app.inject({ url: '/api/nada' })]) {
+    assert.equal(r.headers['cache-control'], 'no-store')
+    assert.equal(r.headers['x-content-type-options'], 'nosniff')
+    assert.match(String(r.headers['content-security-policy']), /default-src 'none'; frame-ancestors 'none'/)
+  }
+  assert.match(String((await a.get(`/comprovantes/${comprovante_id}`)).headers['content-security-policy']), /sandbox/)
+})

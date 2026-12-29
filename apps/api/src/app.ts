@@ -66,6 +66,16 @@ export async function criarApp({ pool, senhas, servicos, logger = false, demonst
   // conversa fica em conversas/rotas.ts; login e conversa nova tem limites proprios, menores.
   await app.register(rateLimit, { max: 3000, timeWindow: '1 minute' })
 
+  // Valem para toda resposta, inclusive erros. Uma rota pode definir valores proprios, como a de imagens.
+  app.addHook('onSend', async (_req, resposta) => {
+    const padrao = {
+      'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer',
+      // O leitor de PDF do navegador nao abre com `default-src 'none'`.
+      'content-security-policy': resposta.getHeader('content-type') === 'application/pdf' ? "frame-ancestors 'none'" : "default-src 'none'; frame-ancestors 'none'",
+    }
+    for (const [nome, valor] of Object.entries(padrao)) if (!resposta.hasHeader(nome)) resposta.header(nome, valor)
+  })
+
   app.get('/api/saude', async (_req, resposta) => {
     try {
       await pool.query('SELECT 1')

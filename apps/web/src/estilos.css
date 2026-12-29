@@ -31,7 +31,7 @@ a { color: var(--placa); }
 .resumo dt { color: var(--texto-suave); font-size: .9375rem; }
 .resumo dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 
-.pagina form, .identificacao form { margin-top: 2rem; }
+.pagina form { margin-top: 2rem; }
 fieldset { border: 0; margin: 0; padding: 0; }
 form > label, legend { display: block; margin: 1.5rem 0 .4rem; padding: 0; font-weight: 500; }
 fieldset legend { margin-top: 0; }
@@ -77,11 +77,6 @@ input::placeholder, textarea::placeholder { color: var(--texto-suave); opacity: 
 
 /* Chat do associado */
 .chat { display: flex; flex-direction: column; height: 100dvh; width: min(100%, 46rem); margin: 0 auto; }
-.identificacao { padding: clamp(1.5rem, 7vh, 4rem) 1.25rem 2rem; max-width: 30rem; overflow-y: auto; }
-.identificacao h2 { margin: 0; font: 600 2.1rem/1.1 'Barlow Condensed', sans-serif; text-wrap: balance; }
-.identificacao input { font-size: 1.35rem; font-weight: 500; font-variant-numeric: tabular-nums; }
-.sinistro { margin-top: 2.5rem; padding-left: 1rem; border-left: 4px solid var(--faixa); color: var(--texto-suave); }
-.sinistro b { color: var(--texto); }
 
 .mensagens { flex: 1; min-height: 0; overflow-y: auto; padding: 1.25rem; display: flex; flex-direction: column; gap: .75rem; overscroll-behavior: contain; }
 .mensagens > :first-child { margin-top: auto; }
@@ -183,3 +178,31 @@ input::placeholder, textarea::placeholder { color: var(--texto-suave); opacity: 
   .fala { max-width: 92%; }
 }
 @media (prefers-reduced-motion: reduce) { .digitando i { animation: none; opacity: .8; } }
+
+/* Dados para teste, ao lado do chat */
+.com-colinha { display: flex; justify-content: center; height: 100dvh; }
+.com-colinha .chat { margin: 0; flex: 1 1 46rem; width: auto; max-width: 46rem; min-width: 0; }
+.colinha { flex: 0 0 22rem; border-left: 1px solid var(--guia); overflow-y: auto; }
+.conteudo-colinha { padding: 1.1rem 1.25rem 1.5rem; }
+.abrir-colinha { display: none; }
+.colinha h2 { margin: 0; font: 600 1.5rem/1.15 'Barlow Condensed', sans-serif; }
+.colinha ul { list-style: none; margin: 1rem 0 0; padding: 0; }
+.colinha li { padding: .85rem 0; border-top: 1px solid var(--guia); }
+.colinha h3 { margin: 0; font-size: 1.0625rem; font-weight: 600; }
+.colinha li p { margin: .1rem 0 .5rem; color: var(--texto-suave); }
+.colinha li button { min-height: 2.5rem; padding: .3rem .7rem; border: 1px solid var(--guia); border-radius: 6px; background: var(--acostamento); color: var(--texto); font: inherit; font-size: 1rem; cursor: pointer; }
+.colinha li button:hover { border-color: var(--placa); }
+.colinha .dados { display: flex; gap: .5rem; margin-bottom: .5rem; font-variant-numeric: tabular-nums; }
+.colinha .frase { width: 100%; text-align: left; }
+.colinha nav { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; padding: 1rem 0; border-top: 1px solid var(--guia); }
+.colinha nav a { color: var(--placa); }
+
+@media (max-width: 60rem) {
+  .com-colinha { flex-direction: column-reverse; justify-content: flex-start; }
+  .com-colinha .chat { flex: 1 1 0; height: auto; min-height: 0; max-width: none; }
+  .colinha { flex: 0 0 auto; border-left: 0; border-bottom: 1px solid var(--guia); }
+  .abrir-colinha { display: block; width: 100%; min-height: 2.75rem; border: 0; background: var(--acostamento); color: var(--texto); font: inherit; cursor: pointer; }
+  .conteudo-colinha { display: none; }
+  .colinha.aberta { max-height: 50dvh; }
+  .colinha.aberta .conteudo-colinha { display: block; }
+}

@@ -4,15 +4,15 @@ import { Mensagens } from '../comum/Mensagens.tsx'
 import type { Mensagem, Modo } from '../comum/tipos.ts'
 import { usarConsulta } from '../comum/usarConsulta.ts'
 import { CartaoBoleto, CartaoProposta } from './Cartoes.tsx'
-import { Identificacao } from './Identificacao.tsx'
+import { Colinha } from './Colinha.tsx'
 
-interface Conversa { modo: Modo; nome: string | null; digitando: boolean; posicao: number | null; mensagens: Mensagem[] }
+interface Conversa { modo: Modo; nome: string | null; digitando: boolean; posicao: number | null; falta: 'cpf' | 'nascimento' | null; mensagens: Mensagem[] }
 /** Mensagem ainda nao confirmada pelo servidor. O ID se repete em cada reenvio. */
 interface Envio { id: string; texto: string; imagem?: File; erro: string }
 
 const abrir = () => chamar('POST', '/api/conversa', {})
 const SITUACAO: Record<Modo, (c: Conversa) => string> = {
-  identificacao: () => 'Boletos, dívidas e acordos',
+  identificacao: () => 'Confirmando quem é você',
   bot: () => 'Assistente virtual',
   fila: (c) => `Aguardando um atendente. ${c.posicao === 1 ? 'Você é o próximo.' : `Você é o ${c.posicao}º da fila.`}`,
   humano: () => 'Você está falando com um atendente',
@@ -23,6 +23,7 @@ export function Chat() {
   const [expirou, setExpirou] = useState(false)
   const [sessao, setSessao] = useState(0)
   const [envios, setEnvios] = useState<Envio[]>([])
+  const [texto, setTexto] = useState('')
   const iniciada = useRef(false)
 
   const { dado: c, erro, atualizar } = usarConsulta<Conversa>(async () => {
@@ -33,12 +34,13 @@ export function Chat() {
       if (e instanceof ErroApi && e.status === 401) setExpirou(true)
       throw e
     }
-  }, (d) => (!d || d.modo === 'encerrada' || d.modo === 'identificacao' ? (d ? 15_000 : 1000) : d.digitando ? 1000 : 2000), `s${sessao}`)
+  }, (d) => (!d ? 1000 : d.modo === 'encerrada' ? 15_000 : d.digitando ? 1000 : 2000), `s${sessao}`)
 
   function recomecar() {
     iniciada.current = false
     setExpirou(false)
     setEnvios([])
+    setTexto('')
     setSessao((n) => n + 1)
   }
 
@@ -64,6 +66,11 @@ export function Chat() {
     atualizar()
   }
 
+  function preencher(t: string) {
+    setTexto(t)
+    document.getElementById('mensagem')?.focus()
+  }
+
   async function encerrar() {
     if (!confirm('Encerrar esta conversa?')) return
     await chamar('POST', '/api/conversa/encerrar', {}).catch(() => {})
@@ -83,6 +90,7 @@ export function Chat() {
   const semRede = erro !== null
   const emConversa = c && c.modo !== 'identificacao'
   return (
+    <div className="com-colinha">
     <main className="chat">
       <header className="barra">
         <div>
@@ -93,8 +101,7 @@ export function Chat() {
       </header>
       {semRede && <p className="faixa-erro" role="alert">Sem conexão. Tentando reconectar…</p>}
 
-      {c?.modo === 'identificacao' && <Identificacao aoMudar={atualizar} aoExpirar={() => setExpirou(true)} />}
-      {emConversa && <>
+      {c && <>
         <Mensagens mensagens={c.mensagens} proprio="associado" rotulo="Conversa" cartao={(m) => {
           const a = m.anexo!
           if (a.tipo === 'boleto') return <CartaoBoleto boleto={a} />
@@ -117,16 +124,19 @@ export function Chat() {
         </Mensagens>
         {c.modo === 'encerrada'
           ? <footer className="fim"><p>Esta conversa terminou.</p><button className="botao" onClick={recomecar}>Iniciar nova conversa</button></footer>
-          : <Escrever enviar={enviar} />}
+          : <Escrever texto={texto} setTexto={setTexto} enviar={enviar} podeAnexar={c.modo !== 'identificacao'}
+              dica={c.falta === 'cpf' ? 'Digite seu CPF' : c.falta === 'nascimento' ? 'Data de nascimento' : 'Mensagem'} />}
       </>}
     </main>
+    <Colinha preencher={preencher} aoRecomecar={recomecar} />
+    </div>
   )
 }
 
 const TIPOS = ['image/png', 'image/jpeg', 'image/webp']
 
-function Escrever({ enviar }: { enviar: (e: Envio) => void }) {
-  const [texto, setTexto] = useState('')
+interface PropsEscrever { texto: string; setTexto: (t: string) => void; enviar: (e: Envio) => void; podeAnexar: boolean; dica: string }
+function Escrever({ texto, setTexto, enviar, podeAnexar, dica }: PropsEscrever) {
   const [erro, setErro] = useState('')
   const campo = useRef<HTMLTextAreaElement>(null)
   const arquivo = useRef<HTMLInputElement>(null)
@@ -157,11 +167,13 @@ function Escrever({ enviar }: { enviar: (e: Envio) => void }) {
   return (
     <form className="escrever" onSubmit={mandar}>
       {erro && <p className="aviso erro" role="alert">{erro}</p>}
-      <input ref={arquivo} id="arquivo" className="oculto" type="file" accept={TIPOS.join(',')} tabIndex={-1} aria-label="Escolher comprovante" onChange={(e) => anexar(e.target.files?.[0])} />
-      <button type="button" className="botao discreto icone" title="Enviar comprovante" aria-label="Enviar comprovante" onClick={() => arquivo.current?.click()}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5 12 19.4a5 5 0 0 1-7-7l8.3-8.2a3.3 3.3 0 0 1 4.7 4.7l-8.2 8.1a1.7 1.7 0 0 1-2.4-2.3l7.5-7.5" /></svg>
-      </button>
-      <textarea ref={campo} rows={1} maxLength={1000} value={texto} placeholder="Mensagem" aria-label="Mensagem"
+      {podeAnexar && <>
+        <input ref={arquivo} id="arquivo" className="oculto" type="file" accept={TIPOS.join(',')} tabIndex={-1} aria-label="Escolher comprovante" onChange={(e) => anexar(e.target.files?.[0])} />
+        <button type="button" className="botao discreto icone" title="Enviar comprovante" aria-label="Enviar comprovante" onClick={() => arquivo.current?.click()}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5 12 19.4a5 5 0 0 1-7-7l8.3-8.2a3.3 3.3 0 0 1 4.7 4.7l-8.2 8.1a1.7 1.7 0 0 1-2.4-2.3l7.5-7.5" /></svg>
+        </button>
+      </>}
+      <textarea ref={campo} id="mensagem" rows={1} maxLength={1000} value={texto} placeholder={dica} aria-label="Mensagem"
         onChange={(e) => setTexto(e.target.value)} onKeyDown={tecla} />
       <button className="botao" disabled={!texto.trim()}>Enviar</button>
     </form>

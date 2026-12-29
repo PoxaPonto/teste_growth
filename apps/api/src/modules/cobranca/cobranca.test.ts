@@ -73,6 +73,19 @@ test('divida soma os valores do ERP e so consulta encargos do que venceu', async
   assert.equal(valores, 1)
 })
 
+test('divida adiantada serve uma vez; se o adiantamento falhar, consulta de novo', async () => {
+  cobranca.prepararDivida(2)
+  await cobranca.consultarDivida(2)
+  assert.equal(valores, 3)
+  await cobranca.consultarDivida(2)
+  assert.equal(valores, 6)
+  falhaNoValor = 1
+  cobranca.prepararDivida(2)
+  await new Promise((ok) => setTimeout(ok, 20))
+  falhaNoValor = null
+  assert.equal((await cobranca.consultarDivida(2)).itens.length, 3)
+})
+
 test('se um valor falhar, nao devolve total parcial', async () => {
   falhaNoValor = 2
   await assert.rejects(cobranca.consultarDivida(2), ErroErp)

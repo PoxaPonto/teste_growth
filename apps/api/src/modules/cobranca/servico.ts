@@ -24,13 +24,38 @@ export interface Divida {
 }
 
 const CONSULTAS_SIMULTANEAS = 5
+const VALIDADE_PREPARO_MS = 60_000
 
 export function criarServicoCobranca(pool: pg.Pool, erp: ClienteErp) {
+  const preparadas = new Map<number, { em: number; divida: Promise<Divida | null> }>()
+
   /**
    * Boletos em aberto com multa e juros calculados pelo ERP. Se um valor falhar, tudo falha:
    * um total parcial pareceria a divida inteira.
    */
   async function consultarDivida(associadoId: number): Promise<Divida> {
+    const pronta = preparadas.get(associadoId)
+    preparadas.delete(associadoId)
+    if (pronta && Date.now() - pronta.em < VALIDADE_PREPARO_MS) {
+      const divida = await pronta.divida
+      if (divida) return divida
+    }
+    return buscarDivida(associadoId)
+  }
+
+  /**
+   * Adianta a consulta de 3 s assim que a identidade e confirmada. Fica so no servidor,
+   * serve uma unica vez e, se falhar, a consulta normal acontece.
+   */
+  function prepararDivida(associadoId: number) {
+    const registro = { em: Date.now(), divida: buscarDivida(associadoId).catch(() => null) }
+    preparadas.set(associadoId, registro)
+    setTimeout(() => {
+      if (preparadas.get(associadoId) === registro) preparadas.delete(associadoId)
+    }, VALIDADE_PREPARO_MS).unref()
+  }
+
+  async function buscarDivida(associadoId: number): Promise<Divida> {
     const boletos = await erp.boletosAbertos(associadoId)
     const dia = hoje()
     const itens: (ItemDivida | null)[] = []
@@ -99,6 +124,6 @@ export function criarServicoCobranca(pool: pg.Pool, erp: ClienteErp) {
     return doc ? erp.baixarPdf(doc.url_origem) : null
   }
 
-  return { consultarDivida, emitirSegundaVia, baixarDocumento, situacaoPagamentos, boletosAbertos: erp.boletosAbertos }
+  return { consultarDivida, prepararDivida, emitirSegundaVia, baixarDocumento, situacaoPagamentos, boletosAbertos: erp.boletosAbertos }
 }
 export type ServicoCobranca = ReturnType<typeof criarServicoCobranca>

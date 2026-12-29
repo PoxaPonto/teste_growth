@@ -58,6 +58,10 @@ export function rotasDoAssociado(app: FastifyInstance, { pool, identidade, cobra
     // Erro de digitacao: nao consulta o ERP nem gasta tentativa.
     if (!cpfValido(cpf)) return resposta.code(422).send({ erro: 'cpf_invalido' })
     const r = await identidade.verificar({ conversaId: conversa.id, tentativaId: corpo.id, cpf, nascimento: corpo.nascimento })
+    if (r.resultado === 'verificado') {
+      const id = (await buscarPorToken(pool, req.cookies[COOKIE]!))?.associado_id
+      if (id) cobranca.prepararDivida(id)
+    }
     return resposta.code(r.resultado === 'indisponivel' ? 503 : 200).send(r)
   })
 

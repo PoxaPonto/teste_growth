@@ -9,7 +9,7 @@ Stack: React, Node.js + TypeScript e PostgreSQL. PDF e dados são fictícios.
 Precisa de Node.js 22+ e do Docker aberto.
 
 ```bash
-git clone -b integrassao https://github.com/PoxaPonto/teste_growth.git
+git clone https://github.com/PoxaPonto/teste_growth.git
 cd teste_growth
 npm install
 npm run setup

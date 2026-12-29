@@ -8,7 +8,7 @@ import type { Contexto, Resposta } from '../mensagens/worker.ts'
 import { FERRAMENTAS, type ExecutarFerramenta, type ResultadoFerramenta } from './ferramentas.ts'
 import { montarInstrucoes } from './instrucoes.ts'
 import { ErroIa, type MensagemIa, type Modelo } from './modelo.ts'
-import { afirmacoesSemProva, valoresSemOrigem, type Situacao } from './validador.ts'
+import { afirmacoesSemProva, prometeAtendente, valoresSemOrigem, type Situacao } from './validador.ts'
 
 const MAXIMO_CHAMADAS = 5
 const MAXIMO_HISTORICO = 30
@@ -110,7 +110,10 @@ export function criarAgente({ pool, executar, obterConfig, criarModelo }: Depend
 
         const texto = limpar(mensagem.content ?? '')
         const soltos = texto ? [...valoresSemOrigem(texto, fontes), ...afirmacoesSemProva(texto, provas)] : ['texto vazio']
-        if (!soltos.length) return { texto: comNotas(texto), anexos }
+        if (!soltos.length) {
+          // Prometeu e nao chamou a ferramenta: o codigo cumpre, para ninguem esperar a toa.
+          return { texto: comNotas(texto), anexos, ...(prometeAtendente(texto) && { transferir: 'outro_assunto' as const }) }
+        }
         medida.bloqueados++
         if (medida.bloqueados > 1) break
         mensagens.push({

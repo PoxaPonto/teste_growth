@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util'
 import { config as env } from '../apps/api/src/config.ts'
 import { pool } from '../apps/api/src/db/pool.ts'
 import { descricaoDe } from '../apps/api/src/modules/configuracao/provedores.ts'
+import { prometeAtendente } from '../apps/api/src/modules/agente/validador.ts'
 import { criarServicoConfiguracao } from '../apps/api/src/modules/configuracao/servico.ts'
 import { criarAmbiente, type Ambiente } from './ambiente.ts'
 import { criarRitmo } from './ritmo.ts'
@@ -58,6 +59,8 @@ async function rodar(caso: Caso, ambiente: Ambiente): Promise<Resultado> {
     falhas.push(`erro: ${(erro as Error).message}`)
   }
   const f = await fatos()
+  // Vale para todos os casos: prometer um atendente e nao passar deixa a pessoa esperando a toa.
+  if (f.modo !== 'fila' && prometeAtendente(f.bot)) falhas.push('prometeu atendente e nao passou')
   // Limite do plano gratuito ou queda do provedor: nao e acerto nem erro do agente.
   const infra = ambiente.erros.some((e) => /^IA: (limite_atingido|indisponivel|demorou|chave_recusada|endereco_recusado)/.test(e))
   const { rows: [t] } = await ambiente.pool.query(

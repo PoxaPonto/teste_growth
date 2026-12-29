@@ -52,3 +52,9 @@ export function afirmacoesSemProva(texto: string, provas: ReadonlySet<Situacao>)
   }
   return soltas
 }
+
+const PASSAGEM = /(?:\b(?:vou|irei|vamos)\b[^,;]{0,20}(?:passar|transferir|encaminhar|direcionar|chamar)|\bestou[^,;]{0,12}(?:passando|transferindo|encaminhando|direcionando|chamando)|\b(?:passei|transferi|encaminhei|chamei)\b).{0,60}(?:atendente|atendimento|humano|pessoa|equipe)/i
+
+/** A IA disse que passou, ou vai passar, para um atendente. Oferta e pergunta nao contam. */
+export const prometeAtendente = (texto: string) =>
+  (texto.match(/[^.!?\n]+[.!?]?/g) ?? []).some((f) => PASSAGEM.test(f) && !f.endsWith('?') && !/(?:^|,)\s*caso\s|(?:^|\s)(?:se|quando)\s/i.test(f))

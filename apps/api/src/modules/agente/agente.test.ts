@@ -8,7 +8,7 @@ import { criarAgente } from './agente.ts'
 import { criarFerramentas, FERRAMENTAS, type ExecutarFerramenta } from './ferramentas.ts'
 import { montarInstrucoes } from './instrucoes.ts'
 import type { MensagemIa, Modelo } from './modelo.ts'
-import { afirmacoesSemProva, valoresSemOrigem } from './validador.ts'
+import { afirmacoesSemProva, valoresSemOrigem, prometeAtendente } from './validador.ts'
 
 let banco: Awaited<ReturnType<typeof criarBancoDeTeste>>
 before(async () => { banco = await criarBancoDeTeste() })
@@ -129,4 +129,12 @@ test('transferencia encerra o turno na hora; laco de ferramentas tem fim', async
   const laco = await rodar([{ ferramenta: 'consultar_divida' }], divida)
   assert.equal(laco.vistas.length, 5)
   assert.match(laco.resposta.texto!, /590,67/)
+})
+
+test('promessa de atendente sem a ferramenta e cumprida pelo codigo; oferta nao', async () => {
+  const r = await rodar([{ texto: 'Como você enviou um comprovante, vou passar nosso atendimento para um atendente humano. Aguarde.' }], divida)
+  assert.equal(r.resposta.transferir, 'outro_assunto')
+  for (const t of ['Estou te transferindo para um atendente.', 'Já encaminhei seu caso para a equipe.', 'Vou te encaminhar para uma pessoa!']) assert.ok(prometeAtendente(t), t)
+  for (const t of ['Posso te transferir para um atendente humano. Deseja que eu faça isso?', 'Quer que eu passe para um atendente?', 'Se preferir, vou passar você para um atendente.',
+    'Vou enviar o boleto.', 'Vou te passar o valor da dívida.', 'Posso te encaminhar para um atendimento humano.']) assert.ok(!prometeAtendente(t), t)
 })

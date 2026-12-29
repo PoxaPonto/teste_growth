@@ -2,9 +2,12 @@ import { createHmac, hkdfSync } from 'node:crypto'
 import type pg from 'pg'
 import { emTransacao } from '../../db/transacao.ts'
 import { ErroErp, type Associado, type ClienteErp } from '../../erp/cliente.ts'
-import { publicar, transferirParaHumano, type Modo } from '../conversas/repositorio.ts'
+import { encerrarNaTransacao, publicar, transferirParaHumano, type Modo } from '../conversas/repositorio.ts'
 
 export const MAXIMO_ERROS = 3
+/** Atendimentos abertos ao mesmo tempo para um CPF nao confirmado. Sem isso, um CPF bloqueado encheria a fila. */
+const MAXIMO_NA_FILA = 3
+const AVISO_FILA_CHEIA = 'Já há atendimentos abertos para este CPF. Aguarde o atendente em uma das conversas anteriores ou ligue para a associação.'
 /**
  * Duracao do 1o, 2o e demais bloqueios do mesmo CPF. Com um bloqueio fixo de 15 minutos, daria para
  * testar centenas de datas de nascimento por dia.
@@ -57,7 +60,12 @@ export function criarServicoIdentidade(pool: pg.Pool, erp: Pick<ClienteErp, 'bus
       `UPDATE atendimento.erros_cpf SET bloqueios = bloqueios + 1, atualizado_em = now(),
          bloqueado_ate = now() + ($3::text[])[least(bloqueios + 1, cardinality($3::text[]))]::interval
        WHERE cpf_hash = $1 AND erros >= $2 AND bloqueado_ate IS NULL`, [hashCpf(t.cpf), MAXIMO_ERROS, DURACOES])
-    await transferirParaHumano(tx, t.conversaId, 'verificacao_bloqueada', t.cpf)
+    // Uma conta por vez para o mesmo CPF, senao conversas simultaneas passariam juntas do limite.
+    await tx.query('SELECT pg_advisory_xact_lock($1, $2)', [7302, hashCpf(t.cpf).readInt32BE()])
+    const { rows: [abertas] } = await tx.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM atendimento.conversas WHERE cpf_nao_verificado = $1 AND modo IN ('fila', 'humano')", [t.cpf])
+    if (abertas!.n >= MAXIMO_NA_FILA) await encerrarNaTransacao(tx, t.conversaId, AVISO_FILA_CHEIA)
+    else await transferirParaHumano(tx, t.conversaId, 'verificacao_bloqueada', t.cpf)
     const r = { resultado: 'bloqueado' } as const
     await guardar(tx, t, r)
     return r

@@ -147,3 +147,23 @@ test('ERP fora nao gasta tentativa', async () => {
   falhar = false
   assert.equal((await tentar(id, '1990-09-02', JOANA.cpf, t)).resultado, 'verificado')
 })
+
+test('CPF bloqueado ocupa no maximo tres lugares na fila, e outro CPF nao e afetado', async () => {
+  await errarTresVezes()
+  const ids = await Promise.all(Array.from({ length: 12 }, nova))
+  const r = await Promise.all(ids.map((id) => tentar(id, ERRADA)))
+  assert.ok(r.every((x) => x.resultado === 'bloqueado'))
+  const conta = async (modo: string) => (await banco.pool.query('SELECT count(*)::int n FROM atendimento.conversas WHERE modo = $1', [modo])).rows[0].n
+  assert.equal(await conta('fila'), 3)
+  const { rows: [aviso] } = await banco.pool.query(
+    "SELECT m.texto FROM atendimento.mensagens m JOIN atendimento.conversas c ON c.id = m.conversa_id WHERE c.modo = 'encerrada' LIMIT 1")
+  assert.match(aviso.texto, /Já há atendimentos abertos/)
+  const outro = await nova()
+  for (let i = 0; i < 3; i++) await tentar(outro, ERRADA, '12345678909')
+  assert.equal(await conta('fila'), 4)
+  // Quando o atendente encerra, o lugar volta a ficar livre.
+  await banco.pool.query("UPDATE atendimento.conversas SET modo = 'encerrada' WHERE cpf_nao_verificado = $1", [JOANA.cpf])
+  const depois = await nova()
+  await tentar(depois, ERRADA)
+  assert.equal((await conversa(depois)).modo, 'fila')
+})

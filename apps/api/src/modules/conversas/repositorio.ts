@@ -91,13 +91,14 @@ export async function transferirParaHumano(tx: pg.PoolClient, conversaId: string
   return true
 }
 
-export function encerrarConversa(pool: pg.Pool, conversaId: string, aviso: string) {
-  return emTransacao(pool, async (tx) => {
-    const { rowCount } = await tx.query(
-      `UPDATE atendimento.conversas SET modo = 'encerrada', ultima_atividade = now(), cpf_informado = NULL, verificando_desde = NULL,
-         pendente_desde = NULL, processar_em = NULL, lease_token = NULL, lease_ate = NULL
-       WHERE id = $1 AND modo <> 'encerrada'`, [conversaId])
-    if (rowCount) await publicar(tx, conversaId, 'sistema', aviso)
-    return rowCount === 1
-  })
+export const encerrarConversa = (pool: pg.Pool, conversaId: string, aviso: string) =>
+  emTransacao(pool, (tx) => encerrarNaTransacao(tx, conversaId, aviso))
+
+export async function encerrarNaTransacao(tx: pg.PoolClient, conversaId: string, aviso: string) {
+  const { rowCount } = await tx.query(
+    `UPDATE atendimento.conversas SET modo = 'encerrada', ultima_atividade = now(), cpf_informado = NULL, verificando_desde = NULL,
+       pendente_desde = NULL, processar_em = NULL, lease_token = NULL, lease_ate = NULL
+     WHERE id = $1 AND modo <> 'encerrada'`, [conversaId])
+  if (rowCount) await publicar(tx, conversaId, 'sistema', aviso)
+  return rowCount === 1
 }

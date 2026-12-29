@@ -21,6 +21,7 @@ const esquemaBoletos = z.array(z.object({
   vencimento: z.iso.date(),
   valor_original: centavos,
   placa: z.string(),
+  status: z.enum(['aberto', 'pago', 'cancelado']),
 }))
 const esquemaValor = z.object({
   valor_original: centavos, multa: centavos, juros: centavos, total: centavos, calculado_em: z.string(),
@@ -46,6 +47,7 @@ export interface PedidoAcordo { associadoId: number; boletos: number[]; parcelas
 export interface ClienteErp {
   buscarAssociado(cpf: string): Promise<Associado | null>
   boletosAbertos(associadoId: number): Promise<Boleto[]>
+  todosBoletos(associadoId: number): Promise<Boleto[]>
   /** null: o boleto nao existe ou nao esta mais aberto. */
   valorAtualizado(boletoId: number): Promise<ValorAtualizado | null>
   pagamentos(associadoId: number): Promise<Pagamento[]>
@@ -90,6 +92,7 @@ export function criarClienteErp(urlBase: string, opcoes: Opcoes = {}): ClienteEr
   return {
     buscarAssociado: (cpf) => consultar(`/associados?cpf=${encodeURIComponent(cpf)}`, esquemaAssociado),
     boletosAbertos: async (id) => (await consultar(`/associados/${id}/boletos?status=aberto`, esquemaBoletos)) ?? [],
+    todosBoletos: async (id) => (await consultar(`/associados/${id}/boletos`, esquemaBoletos)) ?? [],
     valorAtualizado: (id) => consultar(`/boletos/${id}/valor-atualizado`, esquemaValor),
     pagamentos: async (id) => (await consultar(`/pagamentos?associado_id=${id}`, esquemaPagamentos)) ?? [],
     // Repetir e inofensivo: gera outra via do mesmo boleto.

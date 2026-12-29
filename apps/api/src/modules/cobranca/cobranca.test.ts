@@ -11,7 +11,7 @@ import { criarServicoCobranca } from './servico.ts'
 
 const dia = (atraso: number) => new Date(Date.parse(`${hoje()}T00:00:00Z`) - atraso * 86_400_000).toISOString().slice(0, 10)
 const boleto = (id: number, atraso: number, valor = 18990) =>
-  ({ id, competencia: dia(atraso).slice(0, 7), vencimento: dia(atraso), valor_original: valor, placa: 'BRA2E19' })
+  ({ id, competencia: dia(atraso).slice(0, 7), vencimento: dia(atraso), valor_original: valor, placa: 'BRA2E19', status: 'aberto' as const })
 
 let abertos: ReturnType<typeof boleto>[]
 let posts: PedidoAcordo[]
@@ -22,6 +22,7 @@ let respostaAcordo: ResultadoAcordo
 const erp: ClienteErp = {
   buscarAssociado: async () => null,
   boletosAbertos: async (associado) => (associado === 2 ? abertos : []),
+  todosBoletos: async (associado) => (associado === 2 ? abertos : []),
   async valorAtualizado(id) {
     valores++
     if (id === falhaNoValor) throw new ErroErp('fora')

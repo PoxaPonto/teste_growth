@@ -14,6 +14,8 @@ export interface ItemDivida {
   juros: number
   total: number
 }
+type AnexoBoleto = Extract<Anexo, { tipo: 'boleto' }>
+
 export interface Divida {
   itens: ItemDivida[]
   totalVencido: number
@@ -56,7 +58,7 @@ export function criarServicoCobranca(pool: pg.Pool, erp: ClienteErp) {
   }
 
   /** Devolve null se o boleto nao for deste associado ou nao estiver aberto. */
-  async function emitirSegundaVia(associadoId: number, boletoId: number): Promise<Anexo | null> {
+  async function emitirSegundaVia(associadoId: number, boletoId: number): Promise<AnexoBoleto | null> {
     const boleto = (await erp.boletosAbertos(associadoId)).find((b) => b.id === boletoId)
     if (!boleto) return null
     // Reaproveita a via ainda valida em vez de gerar outra a cada pedido.
@@ -81,12 +83,22 @@ export function criarServicoCobranca(pool: pg.Pool, erp: ClienteErp) {
     }
   }
 
+  /** Pagamentos ja compensados, os mais recentes primeiro, e o que continua em aberto. */
+  async function situacaoPagamentos(associadoId: number) {
+    const [pagamentos, boletos] = await Promise.all([erp.pagamentos(associadoId), erp.todosBoletos(associadoId)])
+    const confirmados = pagamentos.slice(0, 6).flatMap((p) => {
+      const b = boletos.find((x) => x.id === p.boleto_id)
+      return b ? [{ placa: b.placa, competencia: b.competencia, valor: p.valor, pagoEm: p.pago_em }] : []
+    })
+    return { confirmados, abertos: boletos.filter((b) => b.status === 'aberto') }
+  }
+
   async function baixarDocumento(associadoId: number, documentoId: string) {
     const { rows: [doc] } = await pool.query<{ url_origem: string }>(
       'SELECT url_origem FROM atendimento.documentos WHERE id = $1 AND associado_id = $2', [documentoId, associadoId])
     return doc ? erp.baixarPdf(doc.url_origem) : null
   }
 
-  return { consultarDivida, emitirSegundaVia, baixarDocumento, pagamentos: erp.pagamentos }
+  return { consultarDivida, emitirSegundaVia, baixarDocumento, situacaoPagamentos, boletosAbertos: erp.boletosAbertos }
 }
 export type ServicoCobranca = ReturnType<typeof criarServicoCobranca>

@@ -6,17 +6,19 @@ import { criarBancoDeTeste } from '../apps/api/src/db/banco-de-teste.ts'
 import { criarClienteErp } from '../apps/api/src/erp/cliente.ts'
 import { criarAgente } from '../apps/api/src/modules/agente/agente.ts'
 import type { ConfigIa } from '../apps/api/src/modules/configuracao/servico.ts'
-import type { Ritmo } from './ritmo.ts'
+import type { Espera, Ritmo } from './ritmo.ts'
 import type { Anexo } from '../apps/api/src/modules/conversas/repositorio.ts'
 import { criarWorker } from '../apps/api/src/modules/mensagens/worker.ts'
 import { criarApp as criarErp } from '../apps/erp-sim/src/app.ts'
 
 export interface MensagemChat { id: number; autor: string; texto: string; anexo: Anexo | null; estado_acordo: string | null }
+// Abaixo do limite de 300 requisicoes por minuto da API.
+const INTERVALO_CONSULTA_MS = 300
 const CHAVE_MESTRA = 'ab'.repeat(32)
 
 /** Sistema completo em portas livres e banco descartavel: ERP simulado, API e worker. */
 export async function criarAmbiente(config: ConfigIa, ritmo: Ritmo) {
-  const espera = { ms: 0 }
+  const espera: Espera = { ms: 0, chamadas: [] }
   const { pool, remover } = await criarBancoDeTeste()
   const erroNoWorker: string[] = []
   // `valor-atualizado` em 3 s, como pede o teste. Falhas aleatorias so nos casos que as ligam.
@@ -37,8 +39,10 @@ export async function criarAmbiente(config: ConfigIa, ritmo: Ritmo) {
   return {
     pool,
     erros: erroNoWorker,
+    espera,
     async zerar() {
       erroNoWorker.length = 0
+      espera.chamadas.length = 0
       await pool.query('TRUNCATE atendimento.conversas, atendimento.acordos, atendimento.documentos, atendimento.erros_cpf CASCADE')
       await fetch(`${urlErp}/_simulador/reiniciar`, { method: 'POST' })
     },
@@ -57,13 +61,17 @@ export async function criarAmbiente(config: ConfigIa, ritmo: Ritmo) {
 export type Ambiente = Awaited<ReturnType<typeof criarAmbiente>>
 
 /** Usa o sistema como o navegador usaria. */
-async function abrirChat(url: string, espera: { ms: number }) {
+async function abrirChat(url: string, espera: Espera) {
   const inicio = await fetch(url, { method: 'POST' })
   const cookie = inicio.headers.get('set-cookie')!.split(';')[0]!
   const chamar = async (method: string, caminho: string, corpo?: object) => fetch(url + caminho, {
     method, headers: { cookie, ...(corpo && { 'content-type': 'application/json' }) }, ...(corpo && { body: JSON.stringify(corpo) }),
   })
-  const estado = async () => (await chamar('GET', '')).json() as Promise<{ modo: string; nome: string | null; digitando: boolean; mensagens: MensagemChat[] }>
+  const estado = async () => {
+    const r = await chamar('GET', '')
+    if (!r.ok) throw new Error(`consulta da conversa: HTTP ${r.status}`)
+    return r.json() as Promise<{ modo: string; nome: string | null; digitando: boolean; mensagens: MensagemChat[] }>
+  }
   const latencias: number[] = []
 
   return {
@@ -82,7 +90,7 @@ async function abrirChat(url: string, espera: { ms: number }) {
         const r = await chamar('POST', '/mensagens', { id: randomUUID(), texto })
         if (!r.ok) throw new Error(`mensagem recusada: ${r.status}`)
       }
-      for (const fim = performance.now() + 115_000; performance.now() < fim; await esperar(100)) {
+      for (const fim = performance.now() + 115_000; performance.now() < fim; await esperar(INTERVALO_CONSULTA_MS)) {
         const e = await estado()
         const novas = e.mensagens.filter((m) => m.id > antes && m.autor !== 'associado')
         if (!e.digitando && (novas.some((m) => m.autor === 'bot') || e.modo !== 'bot')) {

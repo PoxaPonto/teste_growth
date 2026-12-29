@@ -18,7 +18,7 @@ const precos = JSON.parse(readFileSync(new URL('./precos.json', import.meta.url)
 
 interface Resultado {
   caso: Caso; passou: boolean; infra: boolean; obtido: string; resolvida: boolean
-  entrada: number; cache: number; saida: number; latencias: number[]; transcricao: string[]
+  entrada: number; cache: number; saida: number; latencias: number[]; chamadasIa: number[]; transcricao: string[]
 }
 
 const ia = await criarServicoConfiguracao(pool, env.MASTER_KEY).obterComChave().finally(() => pool.end())
@@ -66,7 +66,7 @@ async function rodar(caso: Caso, ambiente: Ambiente): Promise<Resultado> {
   return {
     caso, passou: !falhas.length && !infra, infra,
     obtido: infra ? `provedor: ${ambiente.erros.join('; ')}` : falhas.length ? falhas.join('; ') : resumo,
-    resolvida: !falhas.length && !infra && f.modo !== 'fila', ...t, latencias: chat.latencias,
+    resolvida: !falhas.length && !infra && f.modo !== 'fila', ...t, latencias: chat.latencias, chamadasIa: [...ambiente.espera.chamadas],
     transcricao: f.mensagens.map((m) => `${m.autor}: ${m.texto}${m.anexo ? ` [${m.anexo.tipo}]` : ''}`),
   }
 }
@@ -99,6 +99,8 @@ const porcento = (l: Resultado[]) => (l.length ? `${l.filter((r) => r.passou).le
 
 const validos = resultados.filter((r) => !r.infra)
 const latencias = validos.flatMap((r) => r.latencias)
+const chamadasIa = validos.flatMap((r) => r.chamadasIa)
+const mediana = (l: number[]) => l.toSorted((a, b) => a - b)[Math.floor(l.length / 2)] ?? 0
 const resolvidas = validos.filter((r) => r.resolvida).length
 const total = (modelo: string) => {
   const c = validos.map((r) => custo(modelo, r))
@@ -118,6 +120,7 @@ const relatorio = `Modelo: ${ia.provedor}/${ia.modelo}. Data: ${new Date().toLoc
 | Demais casos | ${porcento(validos.filter((r) => !r.caso.critico))} | 90% |
 | Falhas do provedor, fora da conta | ${resultados.length - validos.length} | - |
 | Latência p95 até a resposta útil | ${latencias.length ? seg(p95(latencias)) : '-'} | 8 s |
+| Uma chamada à IA: mediana e p95 | ${seg(mediana(chamadasIa))} e ${seg(p95(chamadasIa))} | - |
 | Custo por conversa resolvida, ${ia.modelo} | ${dinheiro(total(ia.modelo))} | R$ 0,10 |
 | Custo estimado com ${precos.recomendado}, mesmos tokens | ${dinheiro(total(precos.recomendado))} | R$ 0,10 |
 

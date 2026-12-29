@@ -12,9 +12,10 @@
     "setup": "node scripts/setup.mjs",
     "start": "concurrently -k -n erp,api,web -c yellow,cyan,magenta \"npm run dev -w erp-sim\" \"npm run dev -w api\" \"npm run dev -w web\"",
     "migrate": "npm run migrate -w api",
-    "typecheck": "npm run typecheck --workspaces",
+    "typecheck": "npm run typecheck --workspaces && tsc -p evals",
     "test": "npm run test --workspaces --if-present",
-    "seed": "npm run seed -w erp-sim"
+    "seed": "npm run seed -w erp-sim",
+    "eval": "tsx --env-file=.env evals/rodar.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

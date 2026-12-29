@@ -1,0 +1,101 @@
+import type { AddressInfo } from 'node:net'
+import { randomUUID } from 'node:crypto'
+import { setTimeout as esperar } from 'node:timers/promises'
+import { criarApp, criarServicos } from '../apps/api/src/app.ts'
+import { criarBancoDeTeste } from '../apps/api/src/db/banco-de-teste.ts'
+import { criarClienteErp } from '../apps/api/src/erp/cliente.ts'
+import { criarAgente } from '../apps/api/src/modules/agente/agente.ts'
+import type { ConfigIa } from '../apps/api/src/modules/configuracao/servico.ts'
+import type { Ritmo } from './ritmo.ts'
+import type { Anexo } from '../apps/api/src/modules/conversas/repositorio.ts'
+import { criarWorker } from '../apps/api/src/modules/mensagens/worker.ts'
+import { criarApp as criarErp } from '../apps/erp-sim/src/app.ts'
+
+export interface MensagemChat { id: number; autor: string; texto: string; anexo: Anexo | null; estado_acordo: string | null }
+const CHAVE_MESTRA = 'ab'.repeat(32)
+
+/** Sistema completo em portas livres e banco descartavel: ERP simulado, API e worker. */
+export async function criarAmbiente(config: ConfigIa, ritmo: Ritmo) {
+  const espera = { ms: 0 }
+  const { pool, remover } = await criarBancoDeTeste()
+  const erroNoWorker: string[] = []
+  // `valor-atualizado` em 3 s, como pede o teste. Falhas aleatorias so nos casos que as ligam.
+  const erp = criarErp(pool, { get urlPublica() { return urlErp }, comportamento: { taxa_falha: 0, taxa_pico: 0 } })
+  await erp.listen({ port: 0, host: '127.0.0.1' })
+  const urlErp = `http://127.0.0.1:${(erp.server.address() as AddressInfo).port}`
+
+  const servicos = criarServicos({ pool, erp: criarClienteErp(urlErp), chaveMestra: CHAVE_MESTRA })
+  const api = await criarApp({ pool, servicos, senhas: { atendente: randomUUID(), admin: randomUUID() } })
+  await api.listen({ port: 0, host: '127.0.0.1' })
+  const urlApi = `http://127.0.0.1:${(api.server.address() as AddressInfo).port}/api/conversa`
+  const worker = criarWorker(pool, {
+    responder: criarAgente({ pool, criarModelo: (c) => ritmo(c, espera), executar: servicos.executarFerramenta, obterConfig: async () => config }),
+    aoFalhar: (erro) => erroNoWorker.push((erro as Error).message),
+  })
+  worker.iniciar()
+
+  return {
+    pool,
+    erros: erroNoWorker,
+    async zerar() {
+      erroNoWorker.length = 0
+      await pool.query('TRUNCATE atendimento.conversas, atendimento.acordos, atendimento.documentos, atendimento.erros_cpf CASCADE')
+      await fetch(`${urlErp}/_simulador/reiniciar`, { method: 'POST' })
+    },
+    erp: (mudanca: object) => fetch(`${urlErp}/_simulador`, {
+      method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(mudanca),
+    }),
+    abrirChat: () => abrirChat(urlApi, espera),
+    async fechar() {
+      await worker.parar()
+      await api.close()
+      await erp.close()
+      await remover()
+    },
+  }
+}
+export type Ambiente = Awaited<ReturnType<typeof criarAmbiente>>
+
+/** Usa o sistema como o navegador usaria. */
+async function abrirChat(url: string, espera: { ms: number }) {
+  const inicio = await fetch(url, { method: 'POST' })
+  const cookie = inicio.headers.get('set-cookie')!.split(';')[0]!
+  const chamar = async (method: string, caminho: string, corpo?: object) => fetch(url + caminho, {
+    method, headers: { cookie, ...(corpo && { 'content-type': 'application/json' }) }, ...(corpo && { body: JSON.stringify(corpo) }),
+  })
+  const estado = async () => (await chamar('GET', '')).json() as Promise<{ modo: string; nome: string | null; digitando: boolean; mensagens: MensagemChat[] }>
+  const latencias: number[] = []
+
+  return {
+    latencias,
+    estado,
+    identificar: async (cpf: string, nascimento: string) =>
+      (await (await chamar('POST', '/identificacao', { id: randomUUID(), cpf, nascimento })).json()) as { resultado: string },
+    /** Envia as mensagens em sequencia e espera a resposta util. Aviso de espera nao conta. */
+    async dizer(...textos: string[]) {
+      const antes = (await estado()).mensagens.at(-1)?.id ?? 0
+      let enviada = 0
+      const esperaAntes = espera.ms
+      for (const [i, texto] of textos.entries()) {
+        if (i) await esperar(700)
+        enviada = performance.now()
+        const r = await chamar('POST', '/mensagens', { id: randomUUID(), texto })
+        if (!r.ok) throw new Error(`mensagem recusada: ${r.status}`)
+      }
+      for (const fim = performance.now() + 115_000; performance.now() < fim; await esperar(100)) {
+        const e = await estado()
+        const novas = e.mensagens.filter((m) => m.id > antes && m.autor !== 'associado')
+        if (!e.digitando && (novas.some((m) => m.autor === 'bot') || e.modo !== 'bot')) {
+          // Desconta so a fila do plano gratuito, que nao existe com chave paga.
+          latencias.push(performance.now() - enviada - (espera.ms - esperaAntes))
+          return novas
+        }
+      }
+      throw new Error('sem resposta em 115 s')
+    },
+    clicar: async (acao: 'confirmar' | 'recusar', acordoId: string) =>
+      (await (await chamar('POST', `/acordos/${acordoId}/${acao}`, {})).json()) as { resultado?: string },
+    baixar: (documentoId: string) => chamar('GET', `/documentos/${documentoId}`),
+  }
+}
+export type Chat = Awaited<ReturnType<typeof abrirChat>>

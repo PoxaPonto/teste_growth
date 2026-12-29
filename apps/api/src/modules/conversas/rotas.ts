@@ -1,13 +1,14 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type pg from 'pg'
 import { z } from 'zod'
+import { enviarComprovante, receberComprovante, TAMANHO_MAXIMO } from '../comprovantes/servico.ts'
 import { cpfValido, limparCpf } from '../identidade/cpf.ts'
 import type { criarServicoIdentidade } from '../identidade/servico.ts'
 import type { ServicoAcordos } from '../acordos/servico.ts'
 import type { ServicoCobranca } from '../cobranca/servico.ts'
 import { ErroErp } from '../../erp/cliente.ts'
 import { listarMensagens, receberMensagem } from '../mensagens/servico.ts'
-import { buscarPorToken, criarConversa, encerrarPeloAssociado, type Conversa } from './repositorio.ts'
+import { buscarPorToken, criarConversa, encerrarConversa, type Conversa } from './repositorio.ts'
 
 const COOKIE = 'sessao_associado'
 
@@ -45,6 +46,7 @@ export function rotasDoAssociado(app: FastifyInstance, { pool, identidade, cobra
       modo: conversa.modo,
       nome: conversa.associado_nome,
       digitando: conversa.digitando,
+      posicao: conversa.posicao,
       mensagens: await listarMensagens(pool, conversa.id, depois),
     }
   })
@@ -72,6 +74,23 @@ export function rotasDoAssociado(app: FastifyInstance, { pool, identidade, cobra
     const r = await receberMensagem(pool, conversa.id, id, texto)
     if (r.ok) return resposta.code(202).send({ id: r.id })
     return resposta.code(r.motivo === 'muitas_mensagens' ? 429 : 409).send({ erro: r.motivo })
+  })
+
+  app.post('/api/conversa/comprovantes', { ...limite(20), bodyLimit: TAMANHO_MAXIMO }, async (req, resposta) => {
+    const { id } = z.object({ id: z.uuid() }).parse(req.query)
+    const conversa = await exigirConversa(req, resposta)
+    if (!conversa) return resposta
+    if (!Buffer.isBuffer(req.body)) return resposta.code(415).send({ erro: 'imagem_invalida' })
+    const r = await receberComprovante(pool, conversa.id, id, req.body)
+    if (r.ok) return resposta.code(202).send({ id: r.id })
+    const codigo = r.motivo === 'imagem_invalida' ? 415 : r.motivo.startsWith('muit') ? 429 : 409
+    return resposta.code(codigo).send({ erro: r.motivo })
+  })
+
+  app.get('/api/conversa/comprovantes/:id', async (req, resposta) => {
+    const { id } = z.object({ id: z.uuid() }).parse(req.params)
+    const conversa = await exigirConversa(req, resposta)
+    return conversa ? enviarComprovante(pool, conversa.id, id, resposta) : resposta
   })
 
   const idDoCaminho = z.object({ id: z.uuid() })
@@ -111,7 +130,7 @@ export function rotasDoAssociado(app: FastifyInstance, { pool, identidade, cobra
   app.post('/api/conversa/encerrar', async (req, resposta) => {
     const conversa = await exigirConversa(req, resposta)
     if (!conversa) return resposta
-    await encerrarPeloAssociado(pool, conversa.id)
+    await encerrarConversa(pool, conversa.id, 'Conversa encerrada. Obrigado pelo contato!')
     return { modo: 'encerrada' }
   })
 }

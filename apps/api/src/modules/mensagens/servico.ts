@@ -10,7 +10,11 @@ export type ResultadoEnvio =
   | { ok: false; motivo: 'identificacao_necessaria' | 'encerrada' | 'muitas_mensagens' }
 
 /** Grava a mensagem e agenda a resposta. Nao espera a IA nem o ERP. */
-export function receberMensagem(pool: pg.Pool, conversaId: string, clienteId: string, texto: string) {
+export function receberMensagem(
+  pool: pg.Pool, conversaId: string, clienteId: string, texto: string,
+  /** Grava o anexo na mesma transacao. Nao roda em mensagem repetida ou recusada. */
+  gravarAnexo?: (tx: pg.PoolClient) => Promise<Anexo>,
+) {
   return emTransacao(pool, async (tx): Promise<ResultadoEnvio> => {
     // A trava na conversa coloca em ordem envios simultaneos.
     const { rows: [conversa] } = await tx.query<{ modo: Modo }>(
@@ -28,10 +32,11 @@ export function receberMensagem(pool: pg.Pool, conversaId: string, clienteId: st
     if (recentes!.n >= MAXIMO_POR_MINUTO) return { ok: false, motivo: 'muitas_mensagens' }
 
     const comBot = modo === 'bot'
+    const anexo = gravarAnexo ? await gravarAnexo(tx) : null
     const { rows: [nova] } = await tx.query<{ id: number }>(
-      `INSERT INTO atendimento.mensagens (conversa_id, autor, texto, cliente_id, processada_em)
-       VALUES ($1, 'associado', $2, $3, CASE WHEN $4 THEN NULL ELSE now() END) RETURNING id`,
-      [conversaId, texto, clienteId, comBot])
+      `INSERT INTO atendimento.mensagens (conversa_id, autor, texto, cliente_id, processada_em, anexo)
+       VALUES ($1, 'associado', $2, $3, CASE WHEN $4 THEN NULL ELSE now() END, $5) RETURNING id`,
+      [conversaId, texto, clienteId, comBot, anexo ? JSON.stringify(anexo) : null])
     if (comBot) {
       await tx.query(
         `UPDATE atendimento.conversas SET ultima_atividade = now(),

@@ -1,0 +1,40 @@
+import type { FastifyReply } from 'fastify'
+import type pg from 'pg'
+import { receberMensagem, type ResultadoEnvio } from '../mensagens/servico.ts'
+
+export const TAMANHO_MAXIMO = 5 * 1024 * 1024
+export const TIPOS_ACEITOS = ['image/png', 'image/jpeg', 'image/webp']
+const MAXIMO_POR_CONVERSA = 5
+
+/** Descobre o tipo pelo conteudo. O que o navegador declara nao conta. */
+export function tipoDaImagem(dados: Buffer) {
+  if (dados.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png'
+  if (dados.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return 'image/jpeg'
+  if (dados.toString('latin1', 0, 4) === 'RIFF' && dados.toString('latin1', 8, 12) === 'WEBP') return 'image/webp'
+  return null
+}
+
+export async function receberComprovante(pool: pg.Pool, conversaId: string, clienteId: string, dados: Buffer):
+Promise<ResultadoEnvio | { ok: false; motivo: 'imagem_invalida' | 'muitos_comprovantes' }> {
+  const tipo = tipoDaImagem(dados)
+  if (!tipo) return { ok: false, motivo: 'imagem_invalida' }
+  const { rows: [n] } = await pool.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM atendimento.comprovantes c WHERE conversa_id = $1
+       AND NOT EXISTS (SELECT 1 FROM atendimento.mensagens WHERE conversa_id = $1 AND cliente_id = $2)`, [conversaId, clienteId])
+  if (n!.n >= MAXIMO_POR_CONVERSA) return { ok: false, motivo: 'muitos_comprovantes' }
+  return receberMensagem(pool, conversaId, clienteId, '[imagem enviada]', async (tx) => {
+    const { rows } = await tx.query<{ id: string }>(
+      'INSERT INTO atendimento.comprovantes (conversa_id, tipo, dados) VALUES ($1, $2, $3) RETURNING id', [conversaId, tipo, dados])
+    return { tipo: 'comprovante', comprovante_id: rows[0]!.id }
+  })
+}
+
+/** Entrega a imagem sem deixar o navegador interpreta-la como outra coisa. */
+export async function enviarComprovante(pool: pg.Pool, conversaId: string, id: string, resposta: FastifyReply) {
+  const { rows: [c] } = await pool.query<{ tipo: string; dados: Buffer }>(
+    'SELECT tipo, dados FROM atendimento.comprovantes WHERE id = $1 AND conversa_id = $2', [id, conversaId])
+  if (!c) return resposta.code(404).send({ erro: 'nao_encontrado' })
+  return resposta.type(c.tipo).headers({
+    'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox",
+  }).send(c.dados)
+}

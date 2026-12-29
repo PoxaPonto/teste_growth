@@ -123,7 +123,7 @@ export function criarAgente({ pool, executar, obterConfig, criarModelo }: Depend
 }
 
 function descreverAnexo(anexo: Anexo | null, estado: string | null) {
-  if (!anexo) return ''
+  if (!anexo || anexo.tipo === 'comprovante') return ''
   return anexo.tipo === 'boleto'
     ? `\n[Cartão enviado: boleto ${anexo.placa}, ${anexo.competencia}]`
     : `\n[Cartão enviado: proposta de acordo em ${anexo.parcelas.length + 1} vezes, estado: ${estado}]`

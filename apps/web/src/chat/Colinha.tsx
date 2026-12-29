@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { chamar, explicar } from '../api.ts'
+import { chamar, ErroApi, explicar } from '../api.ts'
 import { cpfBr, dataBr } from '../comum/formato.ts'
 
 interface Associado { nome: string; cpf: string; nascimento: string; cenario: string; frase: string }
@@ -22,7 +22,10 @@ export function Colinha({ preencher, aoRecomecar }: { preencher: (texto: string)
       await chamar('POST', '/api/demonstracao/recomecar', { confirmar: true })
       setSituacao('Pronto. Tudo voltou ao início.')
       aoRecomecar()
-    } catch (e) { setSituacao(explicar(e)) }
+    } catch (e) {
+      const semLogin = e instanceof ErroApi && (e.status === 401 || e.status === 403)
+      setSituacao(semLogin ? 'Só o administrador pode recomeçar. Abra Configuração da IA, entre e clique de novo aqui.' : explicar(e))
+    }
   }
   return (
     <aside className={`colinha ${aberta ? 'aberta' : ''}`} aria-label="Dados para teste">

@@ -166,9 +166,11 @@ async function entrar(papel: string, senha: string) {
   const cookies = Object.fromEntries(r.cookies.map((c) => [c.name, c.value]))
   return {
     status: r.statusCode,
+    cookies,
     chamar: (method: 'GET' | 'PUT' | 'POST', url: string, payload?: object) => app.inject({ method, url, cookies, ...(payload && { payload }) }),
   }
 }
+const cookiesDe = async (papel: 'admin' | 'atendente') => (await entrar(papel, `senha-${papel}`)).cookies
 const CHAVE = 'sk-teste-0123456789-SEGREDO-wxyz'
 
 test('configuracao da IA: so administrador entra', async () => {
@@ -315,8 +317,15 @@ test('dados de teste: desligados por padrao; ligados, listam e recomecam sem apa
   try {
     assert.deepEqual((await demo.inject({ method: 'GET', url: '/api/demonstracao' })).json().associados, [{ nome: 'Marcos', cpf: '1', nascimento: '1985-03-14', cenario: 'c', frase: 'f' }])
     const url = '/api/demonstracao/recomecar'
-    assert.equal((await demo.inject({ method: 'POST', url, payload: {} })).statusCode, 400)
-    assert.equal((await demo.inject({ method: 'POST', url, payload: { confirmar: true } })).statusCode, 200)
+    const recomecar = async (papel: 'admin' | 'atendente' | null, payload: object) => {
+      const cookies = papel ? await cookiesDe(papel) : {}
+      return (await demo.inject({ method: 'POST', url, payload, cookies })).statusCode
+    }
+    assert.equal(await recomecar(null, { confirmar: true }), 401)
+    assert.equal(await recomecar('atendente', { confirmar: true }), 403)
+    assert.ok(!pedidos.includes('POST /_simulador/reiniciar'))
+    assert.equal(await recomecar('admin', {}), 400)
+    assert.equal(await recomecar('admin', { confirmar: true }), 200)
     assert.ok(pedidos.includes('POST /_simulador/reiniciar'))
     const conta = async (t: string) => (await banco.pool.query(`SELECT count(*)::int n FROM atendimento.${t}`)).rows[0].n
     assert.deepEqual([await conta('conversas'), await conta('acordos'), await conta('config_ia')], [0, 0, 1])

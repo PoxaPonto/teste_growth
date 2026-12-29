@@ -83,7 +83,7 @@ export async function criarApp({ pool, senhas, servicos, logger = false, demonst
     const { dias } = z.object({ dias: z.coerce.number().int().min(1).max(90).default(7) }).parse(req.query)
     return calcularMetricas(pool, dias)
   })
-  if (demonstracao) rotasDeDemonstracao(app, pool, demonstracao)
+  if (demonstracao) rotasDeDemonstracao(app, pool, demonstracao, sessao)
   rotasDoAssociado(app, { pool, ...servicos })
   return app
 }

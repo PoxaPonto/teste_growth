@@ -29,7 +29,7 @@ O `setup` gera o `.env`, sobe o banco e mostra as senhas do atendente e do admin
 
 Ao lado do chat há uma lista com 10 associados fictícios. Clique no CPF, na data ou na frase para preencher a mensagem. No celular, ela abre em **Dados para teste**.
 
-- **Recomeçar os testes** apaga conversas, acordos e bloqueios. A configuração da IA fica como está.
+- **Recomeçar os testes** apaga conversas, acordos e bloqueios. Pede que você entre antes como administrador, em `/admin`. A configuração da IA fica como está.
 - Para esconder a lista, use `MODO_DEMONSTRACAO=false` no `.env` e reinicie.
 - Para simular o ERP lento ou fora do ar, veja o [simulador](apps/erp-sim/README.md).
 

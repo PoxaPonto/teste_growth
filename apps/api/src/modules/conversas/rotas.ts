@@ -3,6 +3,9 @@ import type pg from 'pg'
 import { z } from 'zod'
 import { cpfValido, limparCpf } from '../identidade/cpf.ts'
 import type { criarServicoIdentidade } from '../identidade/servico.ts'
+import type { ServicoAcordos } from '../acordos/servico.ts'
+import type { ServicoCobranca } from '../cobranca/servico.ts'
+import { ErroErp } from '../../erp/cliente.ts'
 import { listarMensagens, receberMensagem } from '../mensagens/servico.ts'
 import { buscarPorToken, criarConversa, encerrarPeloAssociado, type Conversa } from './repositorio.ts'
 
@@ -11,10 +14,12 @@ const COOKIE = 'sessao_associado'
 interface Dependencias {
   pool: pg.Pool
   identidade: ReturnType<typeof criarServicoIdentidade>
+  cobranca: ServicoCobranca
+  acordos: ServicoAcordos
 }
 
 /** Canal web do associado. A conversa vem sempre do cookie, nunca de um ID na requisicao. */
-export function rotasDoAssociado(app: FastifyInstance, { pool, identidade }: Dependencias) {
+export function rotasDoAssociado(app: FastifyInstance, { pool, identidade, cobranca, acordos }: Dependencias) {
   const exigirConversa = async (req: FastifyRequest, resposta: FastifyReply): Promise<Conversa | null> => {
     const token = req.cookies[COOKIE]
     const conversa = token ? await buscarPorToken(pool, token) : null
@@ -63,6 +68,40 @@ export function rotasDoAssociado(app: FastifyInstance, { pool, identidade }: Dep
     const r = await receberMensagem(pool, conversa.id, id, texto)
     if (r.ok) return resposta.code(202).send({ id: r.id })
     return resposta.code(r.motivo === 'muitas_mensagens' ? 429 : 409).send({ erro: r.motivo })
+  })
+
+  const idDoCaminho = z.object({ id: z.uuid() })
+
+  // O acordo so nasce deste clique; a IA nao tem como chamar esta rota.
+  app.post('/api/conversa/acordos/:id/confirmar', limite(30), async (req, resposta) => {
+    const { id } = idDoCaminho.parse(req.params)
+    const conversa = await exigirConversa(req, resposta)
+    if (!conversa) return resposta
+    if (!conversa.associado_id || conversa.modo === 'encerrada') return resposta.code(409).send({ erro: 'indisponivel' })
+    const r = await acordos.confirmar(id, conversa.id, conversa.associado_id)
+    return r ?? resposta.code(404).send({ erro: 'nao_encontrado' })
+  })
+
+  app.post('/api/conversa/acordos/:id/recusar', limite(30), async (req, resposta) => {
+    const { id } = idDoCaminho.parse(req.params)
+    const conversa = await exigirConversa(req, resposta)
+    if (!conversa) return resposta
+    return { ok: await acordos.recusar(id, conversa.id) }
+  })
+
+  app.get('/api/conversa/documentos/:id', limite(30), async (req, resposta) => {
+    const { id } = idDoCaminho.parse(req.params)
+    const conversa = await exigirConversa(req, resposta)
+    if (!conversa) return resposta
+    try {
+      const pdf = conversa.associado_id ? await cobranca.baixarDocumento(conversa.associado_id, id) : null
+      if (!pdf) return resposta.code(404).send({ erro: 'nao_encontrado' })
+      return resposta.type('application/pdf').header('cache-control', 'private, no-store')
+        .header('content-disposition', 'inline; filename="boleto-ficticio.pdf"').send(pdf)
+    } catch (erro) {
+      if (erro instanceof ErroErp) return resposta.code(503).send({ erro: 'indisponivel' })
+      throw erro
+    }
   })
 
   app.post('/api/conversa/encerrar', async (req, resposta) => {

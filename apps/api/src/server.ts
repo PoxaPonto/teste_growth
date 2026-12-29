@@ -1,12 +1,17 @@
-import { criarApp } from './app.ts'
+import { criarApp, criarServicos } from './app.ts'
 import { config } from './config.ts'
 import { pool } from './db/pool.ts'
 import { criarClienteErp } from './erp/cliente.ts'
 import { criarWorker } from './modules/mensagens/worker.ts'
 
+const servicos = criarServicos({ pool, erp: criarClienteErp(config.ERP_URL), chaveMestra: config.MASTER_KEY })
 const app = await criarApp({
-  pool, erp: criarClienteErp(config.ERP_URL), chaveMestra: config.MASTER_KEY, logger: true,
+  pool, servicos, logger: true,
+  senhas: { atendente: config.ATENDENTE_SENHA, admin: config.ADMIN_SENHA },
 })
+
+const interrompidos = await servicos.acordos.recuperarInterrompidos()
+if (interrompidos) app.log.warn({ interrompidos }, 'acordos interrompidos marcados como incertos')
 
 const worker = criarWorker(pool, {
   // Provisorio: o agente de IA entra na etapa do agente.

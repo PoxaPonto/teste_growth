@@ -4,17 +4,35 @@ import Fastify, { type FastifyServerOptions } from 'fastify'
 import type pg from 'pg'
 import { z } from 'zod'
 import type { ClienteErp } from './erp/cliente.ts'
+import { criarServicoAcordos } from './modules/acordos/servico.ts'
+import { criarServicoCobranca } from './modules/cobranca/servico.ts'
+import { rotasDeConfiguracao } from './modules/configuracao/rotas.ts'
+import { criarServicoConfiguracao } from './modules/configuracao/servico.ts'
 import { rotasDoAssociado } from './modules/conversas/rotas.ts'
 import { criarServicoIdentidade } from './modules/identidade/servico.ts'
+import { criarSessaoPainel, type Papel } from './modules/painel/sessao.ts'
 
 interface Dependencias {
   pool: pg.Pool
   erp: ClienteErp
   chaveMestra: string
+  senhas: Record<Papel, string>
   logger?: FastifyServerOptions['logger']
 }
 
-export async function criarApp({ pool, erp, chaveMestra, logger = false }: Dependencias) {
+/** Servicos compartilhados pela API, pelo agente e pelos evals. */
+export function criarServicos({ pool, erp, chaveMestra }: Pick<Dependencias, 'pool' | 'erp' | 'chaveMestra'>) {
+  const cobranca = criarServicoCobranca(pool, erp)
+  return {
+    cobranca,
+    acordos: criarServicoAcordos(pool, erp, cobranca),
+    identidade: criarServicoIdentidade(pool, erp, chaveMestra),
+    configuracao: criarServicoConfiguracao(pool, chaveMestra),
+  }
+}
+export type Servicos = ReturnType<typeof criarServicos>
+
+export async function criarApp({ pool, senhas, servicos, logger = false }: Pick<Dependencias, 'pool' | 'senhas' | 'logger'> & { servicos: Servicos }) {
   const app = Fastify({ logger, bodyLimit: 16 * 1024 })
 
   app.setErrorHandler((erro, req, resposta) => {
@@ -40,6 +58,9 @@ export async function criarApp({ pool, erp, chaveMestra, logger = false }: Depen
     }
   })
 
-  rotasDoAssociado(app, { pool, identidade: criarServicoIdentidade(pool, erp, chaveMestra) })
+  const sessao = criarSessaoPainel(pool, senhas)
+  sessao.rotas(app)
+  rotasDeConfiguracao(app, servicos.configuracao, sessao)
+  rotasDoAssociado(app, { pool, ...servicos })
   return app
 }

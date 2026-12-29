@@ -5,6 +5,7 @@ import type pg from 'pg'
 import { z } from 'zod'
 import type { ClienteErp } from './erp/cliente.ts'
 import { criarServicoAcordos } from './modules/acordos/servico.ts'
+import { criarFerramentas } from './modules/agente/ferramentas.ts'
 import { criarServicoCobranca } from './modules/cobranca/servico.ts'
 import { rotasDeConfiguracao } from './modules/configuracao/rotas.ts'
 import { criarServicoConfiguracao } from './modules/configuracao/servico.ts'
@@ -23,9 +24,11 @@ interface Dependencias {
 /** Servicos compartilhados pela API, pelo agente e pelos evals. */
 export function criarServicos({ pool, erp, chaveMestra }: Pick<Dependencias, 'pool' | 'erp' | 'chaveMestra'>) {
   const cobranca = criarServicoCobranca(pool, erp)
+  const acordos = criarServicoAcordos(pool, erp, cobranca)
   return {
     cobranca,
-    acordos: criarServicoAcordos(pool, erp, cobranca),
+    acordos,
+    executarFerramenta: criarFerramentas(cobranca, acordos),
     identidade: criarServicoIdentidade(pool, erp, chaveMestra),
     configuracao: criarServicoConfiguracao(pool, chaveMestra),
   }

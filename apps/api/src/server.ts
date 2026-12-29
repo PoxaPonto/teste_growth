@@ -2,6 +2,8 @@ import { criarApp, criarServicos } from './app.ts'
 import { config } from './config.ts'
 import { pool } from './db/pool.ts'
 import { criarClienteErp } from './erp/cliente.ts'
+import { criarAgente } from './modules/agente/agente.ts'
+import { criarModelo } from './modules/agente/modelo.ts'
 import { criarWorker } from './modules/mensagens/worker.ts'
 
 const servicos = criarServicos({ pool, erp: criarClienteErp(config.ERP_URL), chaveMestra: config.MASTER_KEY })
@@ -14,8 +16,9 @@ const interrompidos = await servicos.acordos.recuperarInterrompidos()
 if (interrompidos) app.log.warn({ interrompidos }, 'acordos interrompidos marcados como incertos')
 
 const worker = criarWorker(pool, {
-  // Provisorio: o agente de IA entra na etapa do agente.
-  responder: async () => ({ texto: 'Recebi sua mensagem. O assistente ainda está em construção.' }),
+  responder: criarAgente({
+    pool, criarModelo, executar: servicos.executarFerramenta, obterConfig: servicos.configuracao.obterComChave,
+  }),
   aoFalhar: (erro, conversaId) => app.log.error({ err: erro, conversaId }, 'falha ao processar conversa'),
 })
 

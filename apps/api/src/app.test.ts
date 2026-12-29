@@ -423,3 +423,15 @@ test('toda resposta leva os cabecalhos de protecao, e a imagem mantem os proprio
   }
   assert.match(String((await a.get(`/comprovantes/${comprovante_id}`)).headers['content-security-policy']), /sandbox/)
 })
+
+test('dez imagens ao mesmo tempo: guarda so cinco, e o reenvio de uma delas continua aceito', async () => {
+  const a = await abrir()
+  await a.identificar()
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(20)])
+  const ids = Array.from({ length: 10 }, () => randomUUID())
+  const codigos = (await Promise.all(ids.map((id) => a.imagem(id, png)))).map((r) => r.statusCode)
+  assert.deepEqual(codigos.toSorted(), [...Array(5).fill(202), ...Array(5).fill(429)])
+  const doAssociado = (await a.get()).json().mensagens.filter((m: { anexo: unknown }) => m.anexo)
+  assert.equal(doAssociado.length, 5)
+  assert.equal((await a.imagem(ids[codigos.indexOf(202)]!, png)).statusCode, 202)
+})

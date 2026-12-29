@@ -410,7 +410,8 @@ _A preencher._
 | Requisições repetidas | ID único por mensagem e por proposta |
 | Acesso ao painel | Login simples, com senhas separadas para atendente e administrador |
 | Tentativas excessivas | Bloqueio após 3 erros e limite de requisições |
-| Roubo da chave da IA | Cifrada no banco; a tela mostra só os 4 últimos caracteres |
+| Roubo da chave da IA | Cifrada no banco com AES-256-GCM; a tela mostra só os 4 últimos caracteres |
+| Envio da chave a outro servidor | Lista fechada de provedores; trocar o provedor exige digitar a chave de novo |
 
 ### Por quê
 

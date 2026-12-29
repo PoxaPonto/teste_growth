@@ -16,7 +16,7 @@ npm run setup
 npm start
 ```
 
-O `setup` gera o `.env`, sobe o banco e mostra as senhas do atendente e do administrador. Depois, abra http://127.0.0.1:5173.
+O `setup` gera o `.env`, sobe o banco e mostra as senhas do atendente e do administrador. Depois, abra http://127.0.0.1:5173/admin, entre como administrador e cadastre o provedor, o modelo e a chave da IA.
 
 ## Estrutura
 

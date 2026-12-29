@@ -28,6 +28,7 @@ if (!existsSync(arquivoEnv)) {
 
 executar('docker compose up -d --wait')
 executar('npm run migrate')
+executar('npm run seed -- --se-vazio')
 
 const senha = (nome) => readFileSync(arquivoEnv, 'utf8').match(new RegExp(`^${nome}=(.*)$`, 'm'))?.[1]?.trim()
 console.log('\nPronto. Rode: npm start')

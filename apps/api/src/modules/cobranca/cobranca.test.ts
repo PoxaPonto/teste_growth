@@ -109,8 +109,8 @@ test('segunda via: recusa boleto alheio, reaproveita a via e avisa que faltam en
 test('PDF so para o dono', async () => {
   const a = await cobranca.emitirSegundaVia(2, 1)
   assert.ok(a?.tipo === 'boleto')
-  assert.equal(await cobranca.baixarDocumento(99, a.documento_id), null)
-  assert.ok(await cobranca.baixarDocumento(2, a.documento_id))
+  assert.equal(await cobranca.baixarDocumento(await verificada(), 99, a.documento_id), null)
+  assert.ok(await cobranca.baixarDocumento(await verificada(), 2, a.documento_id))
 })
 
 test('propor nao chama o ERP; confirmar envia uma vez, com os valores congelados', async () => {
@@ -185,12 +185,12 @@ test('ERP descartou o PDF: troca por outra via igual; se mudou, nao entrega e a 
   const a = (await cobranca.emitirSegundaVia(2, 1))!
   descartado = 'http://erp/documentos/1.pdf'
   versao = 'b'
-  assert.ok(await cobranca.baixarDocumento(2, a.documento_id))
+  assert.ok(await cobranca.baixarDocumento(await verificada(), 2, a.documento_id))
   assert.equal(vias, 2)
   descartado = 'http://erp/documentos/1b.pdf'
   versao = 'c'
   linha = '00090.00001 00000.000000 00000.000083 3 16770000099990'
-  assert.equal(await cobranca.baixarDocumento(2, a.documento_id), null)
+  assert.equal(await cobranca.baixarDocumento(await verificada(), 2, a.documento_id), null)
   const nova = (await cobranca.emitirSegundaVia(2, 1))!
   assert.notEqual(nova.documento_id, a.documento_id)
   assert.equal(nova.valor, 99990)

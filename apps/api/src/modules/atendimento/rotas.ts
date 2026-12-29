@@ -3,7 +3,8 @@ import type pg from 'pg'
 import { z } from 'zod'
 import { ErroErp } from '../../erp/cliente.ts'
 import type { ServicoCobranca } from '../cobranca/servico.ts'
-import { enviarComprovante } from '../comprovantes/servico.ts'
+import { comoAtendente } from '../../db/papeis.ts'
+import { buscarComprovante, enviarComprovante } from '../comprovantes/servico.ts'
 import type { SessaoPainel } from '../painel/sessao.ts'
 import { criarServicoAtendimento } from './servico.ts'
 
@@ -35,8 +36,8 @@ export function rotasDoAtendente(app: FastifyInstance, pool: pg.Pool, cobranca: 
 
     painel.get(`${base}/:id/comprovantes/:comprovante`, async (req, resposta) => {
       const p = z.object({ id: z.uuid(), comprovante: z.uuid() }).parse(req.params)
-      if (!(await atendimento.detalhe(p.id))) return resposta.code(404).send({ erro: 'nao_encontrado' })
-      return enviarComprovante(pool, p.id, p.comprovante, resposta)
+      // Conversa que nao passou para humano nao aparece para este papel.
+      return enviarComprovante(await comoAtendente(pool, (tx) => buscarComprovante(tx, p.id, p.comprovante)), resposta)
     })
 
     const conflito = { erro: 'estado_mudou' }

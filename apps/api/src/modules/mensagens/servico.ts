@@ -1,5 +1,5 @@
 import type pg from 'pg'
-import { emTransacao } from '../../db/transacao.ts'
+import { comoChat } from '../../db/papeis.ts'
 import type { Anexo, Autor, Modo } from '../conversas/repositorio.ts'
 import { ehSaudacao, ESPERA } from './agrupamento.ts'
 
@@ -19,7 +19,7 @@ export function receberMensagem(
   /** Grava o anexo na mesma transacao. Nao roda em mensagem repetida ou recusada. */
   gravarAnexo?: (tx: pg.PoolClient) => Promise<Anexo>,
 ) {
-  return emTransacao(pool, async (tx): Promise<ResultadoEnvio> => {
+  return comoChat(pool, conversaId, async (tx): Promise<ResultadoEnvio> => {
     // A trava na conversa coloca em ordem envios simultaneos.
     const { rows: [conversa] } = await tx.query<{ modo: Modo }>(
       'SELECT modo FROM atendimento.conversas WHERE id = $1 FOR UPDATE', [conversaId])

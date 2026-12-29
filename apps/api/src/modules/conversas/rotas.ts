@@ -1,7 +1,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type pg from 'pg'
 import { z } from 'zod'
-import { enviarComprovante, receberComprovante, TAMANHO_MAXIMO } from '../comprovantes/servico.ts'
+import { comoChat } from '../../db/papeis.ts'
+import { buscarComprovante, enviarComprovante, receberComprovante, TAMANHO_MAXIMO } from '../comprovantes/servico.ts'
 import type { criarIdentificacaoNoChat } from '../identidade/conversa.ts'
 import type { ServicoAcordos } from '../acordos/servico.ts'
 import type { ServicoCobranca } from '../cobranca/servico.ts'
@@ -68,7 +69,7 @@ export function rotasDoAssociado(app: FastifyInstance, { pool, identificacao, co
       digitando: conversa.digitando,
       posicao: conversa.posicao,
       falta: conversa.falta,
-      mensagens: await listarMensagens(pool, conversa.id, depois),
+      mensagens: await comoChat(pool, conversa.id, (tx) => listarMensagens(tx, conversa.id, depois)),
     }
   })
 
@@ -97,7 +98,8 @@ export function rotasDoAssociado(app: FastifyInstance, { pool, identificacao, co
   app.get('/api/conversa/comprovantes/:id', async (req, resposta) => {
     const { id } = z.object({ id: z.uuid() }).parse(req.params)
     const conversa = await exigirConversa(req, resposta)
-    return conversa ? enviarComprovante(pool, conversa.id, id, resposta) : resposta
+    if (!conversa) return resposta
+    return enviarComprovante(await comoChat(pool, conversa.id, (tx) => buscarComprovante(tx, conversa.id, id)), resposta)
   })
 
   const idDoCaminho = z.object({ id: z.uuid() })
@@ -126,7 +128,7 @@ export function rotasDoAssociado(app: FastifyInstance, { pool, identificacao, co
     // Abre em outra aba, entao o erro precisa ser legivel para quem clicou.
     const aviso = (codigo: number, texto: string) => resposta.code(codigo).type('text/plain; charset=utf-8').send(texto)
     try {
-      const pdf = conversa.associado_id ? await cobranca.baixarDocumento(conversa.associado_id, id) : null
+      const pdf = conversa.associado_id ? await cobranca.baixarDocumento(conversa.id, conversa.associado_id, id) : null
       if (!pdf) return aviso(404, 'Este boleto não está mais disponível. Volte ao chat e peça a segunda via de novo.')
       return resposta.type('application/pdf').header('cache-control', 'private, no-store')
         .header('content-disposition', 'inline; filename="boleto-ficticio.pdf"').send(pdf)

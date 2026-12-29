@@ -1,4 +1,5 @@
 import type pg from 'pg'
+import { comoChat } from '../../db/papeis.ts'
 import type { ClienteErp } from '../../erp/cliente.ts'
 import { diasEntre, hoje } from '../../lib/datas.ts'
 import type { Anexo } from '../conversas/repositorio.ts'
@@ -118,10 +119,10 @@ export function criarServicoCobranca(pool: pg.Pool, erp: ClienteErp) {
     return { confirmados, abertos: boletos.filter((b) => b.status === 'aberto') }
   }
 
-  async function baixarDocumento(associadoId: number, documentoId: string) {
-    const { rows: [doc] } = await pool.query<{ url_origem: string; boleto_id: number; linha_digitavel: string; vencimento: string }>(
+  async function baixarDocumento(conversaId: string, associadoId: number, documentoId: string) {
+    const { rows: [doc] } = await comoChat(pool, conversaId, (tx) => tx.query<{ url_origem: string; boleto_id: number; linha_digitavel: string; vencimento: string }>(
       `SELECT url_origem, boleto_id, linha_digitavel, vencimento::text FROM atendimento.documentos
-       WHERE id = $1 AND associado_id = $2`, [documentoId, associadoId])
+       WHERE id = $1 AND associado_id = $2`, [documentoId, associadoId]))
     if (!doc) return null
     const pdf = await erp.baixarPdf(doc.url_origem)
     if (pdf) return pdf

@@ -34,10 +34,14 @@ Promise<ResultadoEnvio | { ok: false; motivo: 'imagem_invalida' | 'muitos_compro
   })
 }
 
+interface Comprovante { tipo: string; dados: Buffer }
+
+/** `db` ja vem com o papel de quem pede, chat ou atendente. */
+export const buscarComprovante = async (db: pg.PoolClient, conversaId: string, id: string) =>
+  (await db.query<Comprovante>('SELECT tipo, dados FROM atendimento.comprovantes WHERE id = $1 AND conversa_id = $2', [id, conversaId])).rows[0]
+
 /** Entrega a imagem sem deixar o navegador interpreta-la como outra coisa. */
-export async function enviarComprovante(pool: pg.Pool, conversaId: string, id: string, resposta: FastifyReply) {
-  const { rows: [c] } = await pool.query<{ tipo: string; dados: Buffer }>(
-    'SELECT tipo, dados FROM atendimento.comprovantes WHERE id = $1 AND conversa_id = $2', [id, conversaId])
+export function enviarComprovante(c: Comprovante | undefined, resposta: FastifyReply) {
   if (!c) return resposta.code(404).send({ erro: 'nao_encontrado' })
   return resposta.type(c.tipo).headers({
     'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox",

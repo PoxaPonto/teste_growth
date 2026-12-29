@@ -23,7 +23,7 @@ O `setup` gera o `.env`, sobe o banco e mostra as senhas do atendente e do admin
 | Pasta | O que é |
 |---|---|
 | `apps/api` | Backend, monólito modular: regras, agente e integração com o ERP |
-| `apps/erp-sim` | Simulador do ERP, em processo separado |
+| `apps/erp-sim` | [Simulador do ERP](apps/erp-sim/README.md), em processo separado |
 | `apps/web` | Chat do associado, painel do atendente e configuração |
 
 ## Documentos

@@ -5,7 +5,10 @@ import { emTransacao } from '../../db/transacao.ts'
 export type Banco = pg.Pool | pg.PoolClient
 export type Modo = 'identificacao' | 'bot' | 'fila' | 'humano' | 'encerrada'
 export type Autor = 'associado' | 'bot' | 'atendente' | 'sistema'
-export type MotivoFila = 'verificacao_bloqueada' | 'demora' | 'falha_tecnica' | 'pedido_do_associado' | 'acordo_incerto'
+export type MotivoFila =
+  | 'verificacao_bloqueada' | 'demora' | 'falha_tecnica' | 'acordo_incerto' | 'atraso_acima_do_limite' | 'conversa_longa'
+  | 'pedido_do_associado' | 'desconto_ou_excecao' | 'contestacao_de_valor' | 'reclamacao' | 'sinistro' | 'comprovante'
+  | 'terceiro' | 'outro_assunto'
 
 export interface Conversa {
   id: string
@@ -54,7 +57,16 @@ const AVISO_FILA: Record<MotivoFila, string> = {
   demora: 'A consulta demorou mais do que deveria. Passei você para um atendente.',
   falha_tecnica: 'Tive um problema e não consegui concluir seu pedido. Passei você para um atendente.',
   acordo_incerto: 'Não recebi a confirmação do acordo. Ele pode ter sido registrado, então não faça outro. Passei você para um atendente conferir.',
+  atraso_acima_do_limite: 'Com mais de 90 dias de atraso, o acordo precisa ser analisado por uma pessoa. Passei você para um atendente.',
+  conversa_longa: 'Para resolver melhor o seu caso, passei você para um atendente.',
   pedido_do_associado: 'Certo, passei você para um atendente.',
+  desconto_ou_excecao: 'Não posso tratar de condições especiais por aqui. Passei você para um atendente.',
+  contestacao_de_valor: 'Vou deixar essa conferência com uma pessoa. Passei você para um atendente.',
+  reclamacao: 'Sinto muito pelo transtorno. Passei você para um atendente resolver isso.',
+  sinistro: 'Se alguém se feriu, ligue primeiro para o 192. Comunique o ocorrido em até 48 horas pelo 0800 da associação, que funciona 24 horas. A cobertura é analisada pela equipe de eventos. Também passei você para um atendente.',
+  comprovante: 'Não consigo dar baixa pelo comprovante. Passei você para um atendente conferir o pagamento.',
+  terceiro: 'Só posso tratar destes dados com o titular. Passei você para um atendente.',
+  outro_assunto: 'Esse assunto eu não consigo resolver por aqui. Passei você para um atendente.',
 }
 
 /** Coloca a conversa na fila humana e silencia o bot. Chamar dentro de uma transacao. */

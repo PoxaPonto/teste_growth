@@ -62,7 +62,8 @@ test('dois "sim" com IDs diferentes sao duas mensagens', async () => {
 })
 
 test('conversa D13: quatro mensagens seguidas, uma resposta', async () => {
-  iniciar(eco)
+  // Demora como a IA: mensagem que chega nesse meio tempo entra na mesma resposta.
+  iniciar(async (c) => { await esperar(1000); return eco(c) })
   const id = await verificada()
   for (const t of ['oi', 'bom dia', 'preciso do boleto', 'urgente pfv']) {
     await enviar(id, t)

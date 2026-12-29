@@ -1,19 +1,24 @@
 import type pg from 'pg'
 import { emTransacao } from '../../db/transacao.ts'
-import { publicar, transferirParaHumano, type MotivoFila } from '../conversas/repositorio.ts'
+import { publicar, transferirParaHumano, type Anexo, type MotivoFila } from '../conversas/repositorio.ts'
 import { listarMensagens, type Mensagem } from './servico.ts'
 
 export interface Contexto {
   conversaId: string
   associadoId: number
+  veiculos: { placa: string; modelo: string }[]
   /** Conversa inteira ate aqui, com as pendentes no fim. */
   historico: Mensagem[]
   pendentes: Mensagem[]
   /** Dispara quando o tempo do turno acaba. */
   sinal: AbortSignal
+  /** Publica um aviso de espera, se a conversa ainda for deste turno. */
+  avisar: (texto: string) => Promise<void>
 }
 export interface Resposta {
   texto?: string
+  /** Cartoes publicados depois do texto. */
+  anexos?: Anexo[]
   transferir?: MotivoFila
   /** Algo ja foi alterado fora daqui (ex.: acordo criado): o turno nao pode ser refeito. */
   teveEfeito?: boolean
@@ -28,7 +33,7 @@ interface Opcoes {
   simultaneas?: number
   aoFalhar?: (erro: unknown, conversaId: string) => void
 }
-interface Turno { id: string; associado_id: number; lease_token: string }
+interface Turno { id: string; associado_id: number; veiculos: Contexto['veiculos']; lease_token: string }
 
 /** Pega conversas com mensagens pendentes e responde uma vez por grupo. */
 export function criarWorker(pool: pg.Pool, opcoes: Opcoes) {
@@ -45,7 +50,7 @@ export function criarWorker(pool: pg.Pool, opcoes: Opcoes) {
        SELECT id FROM atendimento.conversas
        WHERE modo = 'bot' AND processar_em <= now() AND (lease_ate IS NULL OR lease_ate < now())
        ORDER BY processar_em LIMIT $1 FOR UPDATE SKIP LOCKED)
-     RETURNING id, associado_id, lease_token`, [quantidade, limiteTurnoMs + 30_000])).rows
+     RETURNING id, associado_id, veiculos, lease_token`, [quantidade, limiteTurnoMs + 30_000])).rows
 
   /** Roda `fazer` so se este turno ainda for o dono da conversa. */
   const seDono = (turno: Turno, fazer: (tx: pg.PoolClient) => Promise<boolean>) => emTransacao(pool, async (tx) => {
@@ -62,7 +67,10 @@ export function criarWorker(pool: pg.Pool, opcoes: Opcoes) {
         `SELECT 1 FROM atendimento.mensagens
          WHERE conversa_id = $1 AND processada_em IS NULL AND id > $2 LIMIT 1`, [turno.id, ate])
       if (novas && podeRefazer && !resposta.teveEfeito && !resposta.transferir) return false
-      if (resposta.texto) await publicar(tx, turno.id, 'bot', resposta.texto)
+      const [primeiro, ...demais] = resposta.anexos ?? []
+      // O primeiro cartao vai junto do texto.
+      if (resposta.texto || primeiro) await publicar(tx, turno.id, 'bot', resposta.texto ?? '', primeiro)
+      for (const anexo of demais) await publicar(tx, turno.id, 'bot', '', anexo)
       if (resposta.transferir) {
         await transferirParaHumano(tx, turno.id, resposta.transferir)
         return true
@@ -85,7 +93,12 @@ export function criarWorker(pool: pg.Pool, opcoes: Opcoes) {
       const ids = new Set(rows.map((r) => r.id))
       const pendentes = historico.filter((m) => ids.has(m.id))
       const resposta: Resposta = pendentes.length
-        ? await responder({ conversaId: turno.id, associadoId: turno.associado_id, historico, pendentes, sinal })
+        ? await responder({
+          conversaId: turno.id, associadoId: turno.associado_id, veiculos: turno.veiculos, historico, pendentes, sinal,
+          avisar: async (texto) => {
+            await seDono(turno, async (tx) => { await publicar(tx, turno.id, 'sistema', texto); return true }).catch(() => {})
+          },
+        })
         : {}
       if (sinal.aborted) return
       if (pendentes.length && !resposta.texto && !resposta.transferir) throw new Error('Turno sem resposta')

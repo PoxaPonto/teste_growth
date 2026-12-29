@@ -11,7 +11,7 @@ import type { Anexo } from '../apps/api/src/modules/conversas/repositorio.ts'
 import { criarWorker } from '../apps/api/src/modules/mensagens/worker.ts'
 import { criarApp as criarErp } from '../apps/erp-sim/src/app.ts'
 
-export interface MensagemChat { id: number; autor: string; texto: string; anexo: Anexo | null; estado_acordo: string | null }
+export interface MensagemChat { id: number; autor: string; texto: string; anexo: Anexo | null; estado_acordo: string | null; identificacao: boolean }
 // Abaixo do limite de 300 requisicoes por minuto da API.
 const INTERVALO_CONSULTA_MS = 300
 const CHAVE_MESTRA = 'ab'.repeat(32)
@@ -73,6 +73,14 @@ async function abrirChat(url: string, espera: Espera) {
     return r.json() as Promise<{ modo: string; nome: string | null; digitando: boolean; mensagens: MensagemChat[] }>
   }
   const latencias: number[] = []
+  /** Espera o sistema terminar de responder. */
+  async function parado() {
+    for (const fim = performance.now() + 115_000; performance.now() < fim; await esperar(INTERVALO_CONSULTA_MS)) {
+      const e = await estado()
+      if (!e.digitando) return e
+    }
+    throw new Error('sem resposta em 115 s')
+  }
 
   /** Envia as mensagens em sequencia e espera a resposta util. Aviso de espera nao conta. */
   async function enviarEEsperar(envios: { texto: string; copias: number }[]) {
@@ -102,8 +110,22 @@ async function abrirChat(url: string, espera: Espera) {
   return {
     latencias,
     estado,
-    identificar: async (cpf: string, nascimento: string) =>
-      (await (await chamar('POST', '/identificacao', { id: randomUUID(), cpf, nascimento })).json()) as { resultado: string },
+    /** Escreve CPF e data no chat, em uma ou duas mensagens. Se havia um pedido guardado, espera a resposta. */
+    async identificar(cpf: string, nascimento: string, juntos = false) {
+      const data = nascimento.split('-').reverse().join('/')
+      for (const texto of juntos ? [`${cpf}, ${data}`] : [cpf, data]) {
+        const r = await chamar('POST', '/mensagens', { id: randomUUID(), texto })
+        if (!r.ok) throw new Error(`mensagem recusada: ${r.status}`)
+      }
+      const e = await parado()
+      return { resultado: e.modo === 'bot' ? 'verificado' : e.modo === 'fila' ? 'bloqueado' : 'nao_confere', texto: e.mensagens.at(-1)?.texto }
+    },
+    esperarResposta: () => parado(),
+    /** Mensagem antes da verificacao: quem responde e o codigo, na hora. */
+    async antesDaVerificacao(texto: string) {
+      const r = await chamar('POST', '/mensagens', { id: randomUUID(), texto })
+      if (!r.ok) throw new Error(`mensagem recusada: ${r.status}`)
+    },
     dizer: (...textos: string[]) => enviarEEsperar(textos.map((texto) => ({ texto, copias: 1 }))),
     /** O app reenvia a mesma mensagem, com o mesmo ID, quando a rede falha. */
     dizerRepetido: (texto: string, copias: number) => enviarEEsperar([{ texto, copias }]),

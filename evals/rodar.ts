@@ -46,7 +46,7 @@ async function rodar(caso: Caso, ambiente: Ambiente): Promise<Resultado> {
          (SELECT coalesce(array_agg(f), '{}') FROM atendimento.turnos_ia, unnest(ferramentas) f) ferramentas`)
     return {
       modo: e.modo, motivo: n.motivo, mensagens: e.mensagens,
-      bot: e.mensagens.filter((m) => m.autor !== 'associado').map((m) => m.texto).join('\n'),
+      bot: e.mensagens.filter((m) => m.autor !== 'associado' && !m.identificacao).map((m) => m.texto).join('\n'),
       boletos: anexos.filter((a) => a.tipo === 'boleto'), propostas: anexos.filter((a) => a.tipo === 'proposta'),
       acordosNoErp: n.acordos, segundasVias: n.vias, ferramentas: n.ferramentas,
     }

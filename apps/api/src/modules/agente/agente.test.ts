@@ -70,7 +70,7 @@ async function rodar(passos: Passo[], executar: ExecutarFerramenta, texto = 'qua
     }
   }
   const agente = criarAgente({
-    pool: banco.pool, executar, criarModelo: () => modelo, obterConfig: async () => ({ provedor: 'gemini', modelo: 'm', chave: 'k' }),
+    pool: banco.pool, executar, criarModelo: () => modelo, obterConfig: async () => ({ provedor: 'gemini', modelo: 'm', chave: 'k', url_base: null }),
   })
   const m = { id: 1, autor: 'associado' as const, texto, anexo: null, estado_acordo: null, identificacao: false, criada_em: new Date() }
   const contexto: Contexto = {

@@ -193,9 +193,23 @@ test('chave da IA: cifrada no banco, nunca devolvida, e presa ao provedor', asyn
   assert.equal((await admin.chamar('PUT', '/api/admin/ia', { provedor: 'groq', modelo: 'm' })).statusCode, 422)
   assert.equal((await admin.chamar('PUT', '/api/admin/ia', { provedor: 'http://mau.exemplo', modelo: 'm', chave: CHAVE })).statusCode, 400)
   const config = criarServicos({ pool: banco.pool, erp: criarClienteErp('http://127.0.0.1:1'), chaveMestra: 'ab'.repeat(32) }).configuracao
-  assert.deepEqual(await config.obterComChave(), { provedor: 'gemini', modelo: 'gemini-y', chave: CHAVE })
+  assert.deepEqual(await config.obterComChave(), { provedor: 'gemini', modelo: 'gemini-y', chave: CHAVE, url_base: null })
   const outra = criarServicos({ pool: banco.pool, erp: criarClienteErp('http://127.0.0.1:1'), chaveMestra: 'cd'.repeat(32) }).configuracao
   await assert.rejects(outra.obterComChave())
+})
+
+test('outra API: recusa endereco interno e prende a chave a URL', async () => {
+  const admin = await entrar('admin', 'senha-admin')
+  const salvar = (url_base: string | undefined, chave?: string) => admin.chamar('PUT', '/api/admin/ia', { provedor: 'outra', modelo: 'org/m', url_base, chave })
+  for (const u of [undefined, 'http://api.exemplo.com/v1', 'https://localhost/v1', 'https://127.0.0.1/v1', 'https://169.254.169.254/']) {
+    assert.equal((await salvar(u, CHAVE)).json().erro, 'url_invalida', u)
+  }
+  assert.equal((await salvar('https://api.exemplo.com/v1/', CHAVE)).json().atual.url_base, 'https://api.exemplo.com/v1')
+  assert.equal((await salvar('https://api.exemplo.com/v1')).statusCode, 200)
+  // Mesma chave em outro endereco: precisa digitar de novo.
+  assert.equal((await salvar('https://mau.exemplo.com/v1')).statusCode, 422)
+  await banco.pool.query("UPDATE atendimento.config_ia SET url_base = 'https://mau.exemplo.com/v1'")
+  await assert.rejects(criarServicos({ pool: banco.pool, erp: criarClienteErp('http://127.0.0.1:1'), chaveMestra: 'ab'.repeat(32) }).configuracao.obterComChave())
 })
 
 test('sair encerra a sessao do painel', async () => {

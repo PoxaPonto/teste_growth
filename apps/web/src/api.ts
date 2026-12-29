@@ -32,6 +32,7 @@ const MENSAGENS: Record<string, string> = {
   sem_permissao: 'Este login não tem acesso a esta tela.',
   chave_necessaria: 'Digite a chave deste provedor. A chave salva só vale para o provedor atual.',
   requisicao_invalida: 'Confira os dados digitados e tente de novo.',
+  url_invalida: 'Use um endereço público que comece com https://, sem usuário nem parâmetros.',
   muitas_mensagens: 'Muitas mensagens em pouco tempo. Espere um minuto.',
   encerrada: 'A conversa já foi encerrada.',
   imagem_invalida: 'Este arquivo não é uma imagem PNG, JPG ou WebP.',

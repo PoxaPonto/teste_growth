@@ -1,8 +1,8 @@
 import { setTimeout as esperar } from 'node:timers/promises'
 import OpenAI from 'openai'
-import { PROVEDORES } from '../configuracao/provedores.ts'
+import { criarClienteIa } from '../configuracao/cliente-ia.ts'
 import type { ConfigIa } from '../configuracao/servico.ts'
-import { classificarFalha, parametrosDoModelo } from '../configuracao/teste-conexao.ts'
+import { classificarFalha } from '../configuracao/teste-conexao.ts'
 
 export type MensagemIa = OpenAI.Chat.Completions.ChatCompletionMessageParam
 export type FerramentaIa = OpenAI.Chat.Completions.ChatCompletionFunctionTool
@@ -19,15 +19,11 @@ const ESPERA_MAXIMA_MS = 15_000
 
 /** Uma chamada ao modelo, com uma nova tentativa em limite de uso ou instabilidade. */
 export function criarModelo(config: ConfigIa, { repetirNoLimite = true } = {}): Modelo {
-  const cliente = new OpenAI({
-    apiKey: config.chave, baseURL: PROVEDORES[config.provedor].url, timeout: 20_000, maxRetries: 0, logLevel: 'off',
-  })
+  const cliente = criarClienteIa(config)
   return async (messages, tools, signal) => {
     for (let tentativa = 1; ; tentativa++) {
       try {
-        const r = await cliente.chat.completions.create({
-          model: config.modelo, messages, tools, max_completion_tokens: 700, ...parametrosDoModelo(config),
-        }, { signal })
+        const r = await cliente.completar({ messages, tools }, signal)
         const mensagem = r.choices[0]?.message
         if (!mensagem) throw new ErroIa('IA: resposta vazia')
         return {

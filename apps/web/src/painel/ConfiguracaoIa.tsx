@@ -2,8 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { chamar, ErroApi, explicar } from '../api.ts'
 
 interface Estado {
-  atual: { provedor: string; modelo: string; chave_final: string; atualizada_em: string } | null
-  provedores: { id: string; nome: string; sugestao: string }[]
+  atual: { provedor: string; modelo: string; url_base: string | null; chave_final: string; atualizada_em: string } | null
+  provedores: { id: string; nome: string; sugestao: string; pede_url: boolean }[]
 }
 type Teste =
   | { ok: true; latencia_ms: number; tokens: { entrada: number; saida: number } }
@@ -17,6 +17,7 @@ const FALHAS: Record<string, string> = {
   sem_ferramentas: 'O modelo respondeu, mas não usou a ferramenta de teste. Escolha outro modelo.',
   demorou: 'O provedor não respondeu em 20 segundos. Tente de novo.',
   requisicao_recusada: 'O provedor recusou o pedido para este modelo. Escolha outro modelo.',
+  endereco_recusado: 'Este endereço aponta para uma rede interna. Use uma API pública.',
   indisponivel: 'Não foi possível falar com o provedor. Verifique a internet e tente de novo.',
 }
 const falha = (motivo: string) => FALHAS[motivo] ?? FALHAS.indisponivel!
@@ -26,6 +27,7 @@ export function ConfiguracaoIa({ sair }: { sair: () => void }) {
   const [provedor, setProvedor] = useState('')
   const [modelo, setModelo] = useState('')
   const [chave, setChave] = useState('')
+  const [url, setUrl] = useState('')
   const [modelos, setModelos] = useState<string[]>([])
   const [ocupado, setOcupado] = useState('')
   const [aviso, setAviso] = useState<Aviso>(null)
@@ -40,6 +42,7 @@ export function ConfiguracaoIa({ sair }: { sair: () => void }) {
       // Sem configuracao, comeca pelo Gemini, que tem plano gratuito.
       const inicial = r.atual?.provedor ?? 'gemini'
       setProvedor(inicial)
+      setUrl(r.atual?.url_base ?? '')
       setModelo(r.atual?.modelo ?? r.provedores.find((p) => p.id === inicial)?.sugestao ?? '')
     }).catch(tratar)
   }, [])
@@ -49,7 +52,9 @@ export function ConfiguracaoIa({ sair }: { sair: () => void }) {
   }
   const { atual, provedores } = estado
   const nome = (id: string) => provedores.find((p) => p.id === id)?.nome ?? id
-  const mesmoProvedor = atual?.provedor === provedor
+  const pedeUrl = provedores.find((p) => p.id === provedor)?.pede_url ?? false
+  // Outro destino exige digitar a chave de novo.
+  const mesmoProvedor = atual?.provedor === provedor && (!pedeUrl || atual.url_base === url.trim().replace(/\/+$/, ''))
 
   function trocarProvedor(id: string) {
     setProvedor(id)
@@ -75,7 +80,7 @@ export function ConfiguracaoIa({ sair }: { sair: () => void }) {
     setOcupado('salvar')
     setAviso(null)
     try {
-      setEstado(await chamar<Estado>('PUT', '/api/admin/ia', { provedor, modelo, ...(chave && { chave }) }))
+      setEstado(await chamar<Estado>('PUT', '/api/admin/ia', { provedor, modelo, ...(pedeUrl && { url_base: url }), ...(chave && { chave }) }))
       setChave('')
     } catch (e) {
       tratar(e)
@@ -106,6 +111,7 @@ export function ConfiguracaoIa({ sair }: { sair: () => void }) {
       {atual
         ? <dl className="resumo">
             <div><dt>Provedor</dt><dd>{nome(atual.provedor)}</dd></div>
+            {atual.url_base && <div><dt>Endereço</dt><dd>{atual.url_base}</dd></div>}
             <div><dt>Modelo</dt><dd>{atual.modelo}</dd></div>
             <div><dt>Chave</dt><dd>termina em {atual.chave_final}</dd></div>
           </dl>
@@ -123,6 +129,13 @@ export function ConfiguracaoIa({ sair }: { sair: () => void }) {
             ))}
           </div>
         </fieldset>
+
+        {pedeUrl && <>
+          <label htmlFor="url">URL base da API</label>
+          <input id="url" type="url" required maxLength={300} autoComplete="off" spellCheck={false} placeholder="https://api.exemplo.com/v1"
+            value={url} onChange={(e) => setUrl(e.target.value)} aria-describedby="ajuda-url" />
+          <p id="ajuda-url" className="ajuda">Precisa usar o formato Chat Completions da OpenAI, aceitar ferramentas e ter endereço público com HTTPS.</p>
+        </>}
 
         <label htmlFor="modelo">Modelo</label>
         <input id="modelo" required maxLength={100} list="modelos" autoComplete="off" spellCheck={false}

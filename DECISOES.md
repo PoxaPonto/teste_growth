@@ -110,10 +110,12 @@ _A preencher._
 
 ### Escolha
 
-CPF + data de nascimento, com bloqueio após 3 erros.
+CPF + data de nascimento. Após 3 erros, a verificação é bloqueada por 15 minutos e a conversa vai para um atendente.
 
 - **Antes da verificação:** nenhum atendimento e nenhuma chamada à IA. A tela mostra só um aviso fixo sobre sinistro.
 - **Depois da verificação:** o bot chama o associado pelo nome e libera boletos e valores.
+- **Depois do bloqueio:** o atendente vê o CPF digitado e o aviso de que a pessoa **não foi verificada**, sem nenhum dado do ERP.
+- **CPF inexistente ou data errada:** a resposta é a mesma, para ninguém descobrir quem é associado.
 
 ### Por quê
 
@@ -330,7 +332,7 @@ _A preencher._
 | Situação | O que o sistema faz |
 |---|---|
 | Mensagem repetida | O ID único impede processar duas vezes |
-| Mensagens seguidas | Agrupa e responde uma vez |
+| Mensagens seguidas | Espera 1 s por mais mensagens (3 s se for só saudação, no máximo 5 s) e responde uma vez |
 | ERP lento | Avisa o associado; após 2 minutos, passa para um humano |
 | ERP com erro em consulta | Tenta mais uma vez e nunca inventa valor |
 | Acordo sem resposta | Não reenvia, marca como incerto e passa para um humano |
@@ -366,7 +368,7 @@ _A preencher._
 
 O associado sempre recebe retorno, mas o bot nunca inventa: diz que não conseguiu e passa para um atendente.
 
-- **Quando passa:** pedido do associado, dados inconsistentes, caso sensível, análise financeira ou demora acima de 2 minutos.
+- **Quando passa:** verificação bloqueada, pedido do associado, dados inconsistentes, caso sensível, análise financeira ou demora acima de 2 minutos.
 - **O atendente recebe:** motivo, dados do associado, ações já feitas e histórico.
 - **O associado vê:** que está aguardando, quando alguém assume e quando a conversa encerra.
 

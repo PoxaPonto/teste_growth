@@ -11,9 +11,12 @@ export async function criarBancoDeTeste() {
   await admin.connect()
   await admin.query(`CREATE DATABASE ${nome}`)
   url.pathname = `/${nome}`
-  const pool = new pg.Pool({ connectionString: url.href })
+  const dono = new pg.Pool({ connectionString: url.href })
+  // Os testes usam as mesmas permissoes de producao.
+  const pool = new pg.Pool({ connectionString: url.href, options: '-c role=growth_api' })
+  const poolErp = new pg.Pool({ connectionString: url.href, options: '-c role=growth_erp' })
   const remover = async () => {
-    await pool.end()
+    await Promise.all([dono.end(), pool.end(), poolErp.end()])
     // `end` volta antes de o servidor fechar as conexoes; espera ate 3 s por elas.
     for (let i = 0; i < 60; i++) {
       const { rowCount } = await admin.query('SELECT 1 FROM pg_stat_activity WHERE datname = $1', [nome])
@@ -24,10 +27,10 @@ export async function criarBancoDeTeste() {
     await admin.end()
   }
   try {
-    await migrar(pool)
+    await migrar(dono)
   } catch (erro) {
     await remover()
     throw erro
   }
-  return { pool, remover }
+  return { pool, poolErp, dono, remover }
 }

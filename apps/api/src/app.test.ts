@@ -250,7 +250,7 @@ test('painel: so atendente entra, e conversa com o bot nao aparece', async () =>
 })
 
 test('atendimento completo: fila, assumir uma vez, responder, encerrar', async () => {
-  await banco.pool.query('TRUNCATE atendimento.conversas, atendimento.erros_cpf CASCADE')
+  await banco.dono.query('TRUNCATE atendimento.conversas, atendimento.erros_cpf CASCADE')
   const a = await abrir()
   for (let i = 0; i < 3; i++) await a.identificar('01/01/1980', '111.222.333-96')
   assert.equal((await a.get()).json().posicao, 1)
@@ -330,7 +330,7 @@ test('metricas: so administrador, e os numeros batem com as conversas', async ()
   const URL = '/api/admin/metricas?dias=7'
   assert.equal((await app.inject({ method: 'GET', url: URL })).statusCode, 401)
   assert.equal((await (await entrar('atendente', 'senha-atendente')).chamar('GET', URL)).statusCode, 403)
-  await banco.pool.query('TRUNCATE atendimento.conversas CASCADE')
+  await banco.dono.query('TRUNCATE atendimento.conversas CASCADE')
   const nova = async (modo: string, motivo: string | null, ha = '1 hour') => (await banco.pool.query(
     `INSERT INTO atendimento.conversas (canal, token_hash, modo, motivo_fila, na_fila_desde, associado_id, associado_nome, verificada_em, criada_em, ultima_atividade)
      VALUES ('web', gen_random_uuid()::text::bytea, $1, $2, now(), 2, 'Joana', now() - $3::interval, now() - $3::interval, now()) RETURNING id`, [modo, motivo, ha])).rows[0].id

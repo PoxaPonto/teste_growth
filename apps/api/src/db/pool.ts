@@ -2,7 +2,7 @@ import pg from 'pg'
 import { config } from '../config.ts'
 
 export const pool = new pg.Pool({
-  connectionString: config.DATABASE_URL,
+  connectionString: config.API_DATABASE_URL,
   max: 10,
   connectionTimeoutMillis: 3000,
 })

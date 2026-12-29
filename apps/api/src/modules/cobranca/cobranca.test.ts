@@ -55,7 +55,7 @@ beforeEach(async () => {
   posts = []; vias = 0; valores = 0; falhaNoValor = null
   descartado = null; versao = ''; linha = '00090.00001 00000.000000 00000.000083 3 16770000018990'
   respostaAcordo = { situacao: 'criado', acordo: { acordo_id: 77, parcelas: [{ numero: 1, valor: 20000, vencimento: '2027-01-28' }] } }
-  await banco.pool.query('TRUNCATE atendimento.conversas, atendimento.acordos, atendimento.documentos CASCADE')
+  await banco.dono.query('TRUNCATE atendimento.conversas, atendimento.acordos, atendimento.documentos CASCADE')
 })
 const verificada = async () => {
   const { id } = await criarConversa(banco.pool)

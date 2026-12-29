@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import type pg from 'pg'
 import { z } from 'zod'
+import { emTransacao } from '../../db/transacao.ts'
 
 const esquema = z.array(z.object({
   nome: z.string(), cpf: z.string(), nascimento: z.string(), cenario: z.string(), frase: z.string(),
@@ -24,7 +25,9 @@ export function rotasDeDemonstracao(app: FastifyInstance, pool: pg.Pool, urlSimu
     // O corpo em JSON impede que outro site dispare isto pelo navegador.
     z.object({ confirmar: z.literal(true) }).parse(req.body)
     await simulador('/_simulador/reiniciar', 'POST')
-    await pool.query('TRUNCATE atendimento.conversas, atendimento.acordos, atendimento.documentos, atendimento.erros_cpf CASCADE')
+    await emTransacao(pool, async (tx) => {
+      for (const tabela of ['conversas', 'acordos', 'documentos', 'erros_cpf']) await tx.query(`DELETE FROM atendimento.${tabela}`)
+    })
     return { ok: true }
   })
 }

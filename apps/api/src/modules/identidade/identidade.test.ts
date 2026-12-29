@@ -28,7 +28,7 @@ after(() => banco?.remover())
 beforeEach(async () => {
   chamadas = 0
   falhar = false
-  await banco.pool.query('TRUNCATE atendimento.conversas, atendimento.erros_cpf CASCADE')
+  await banco.dono.query('TRUNCATE atendimento.conversas, atendimento.erros_cpf CASCADE')
 })
 
 const nova = async () => (await criarConversa(banco.pool)).id

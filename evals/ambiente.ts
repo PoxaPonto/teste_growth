@@ -19,10 +19,10 @@ const CHAVE_MESTRA = 'ab'.repeat(32)
 /** Sistema completo em portas livres e banco descartavel: ERP simulado, API e worker. */
 export async function criarAmbiente(config: ConfigIa, ritmo: Ritmo) {
   const espera: Espera = { ms: 0, chamadas: [] }
-  const { pool, remover } = await criarBancoDeTeste()
+  const { pool, poolErp, dono, remover } = await criarBancoDeTeste()
   const erroNoWorker: string[] = []
   // `valor-atualizado` em 3 s, como pede o teste. Falhas aleatorias so nos casos que as ligam.
-  const erp = criarErp(pool, { get urlPublica() { return urlErp }, comportamento: { taxa_falha: 0, taxa_pico: 0 } })
+  const erp = criarErp(poolErp, { get urlPublica() { return urlErp }, comportamento: { taxa_falha: 0, taxa_pico: 0 } })
   await erp.listen({ port: 0, host: '127.0.0.1' })
   const urlErp = `http://127.0.0.1:${(erp.server.address() as AddressInfo).port}`
 
@@ -37,13 +37,14 @@ export async function criarAmbiente(config: ConfigIa, ritmo: Ritmo) {
   worker.iniciar()
 
   return {
-    pool,
+    /** Le os dois lados, para conferir o resultado. O sistema usa usuarios restritos. */
+    pool: dono,
     erros: erroNoWorker,
     espera,
     async zerar() {
       erroNoWorker.length = 0
       espera.chamadas.length = 0
-      await pool.query('TRUNCATE atendimento.conversas, atendimento.acordos, atendimento.documentos, atendimento.erros_cpf CASCADE')
+      await dono.query('TRUNCATE atendimento.conversas, atendimento.acordos, atendimento.documentos, atendimento.erros_cpf CASCADE')
       await fetch(`${urlErp}/_simulador/reiniciar`, { method: 'POST' })
     },
     erp: (mudanca: object) => fetch(`${urlErp}/_simulador`, {

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 const esquema = z.object({
-  DATABASE_URL: z.string().min(1),
+  API_DATABASE_URL: z.string().min(1),
   API_PORT: z.coerce.number().default(3001),
   ERP_URL: z.url(),
   /** Mostra os dados ficticios de teste ao lado do chat. Nunca ligar com um ERP de verdade. */

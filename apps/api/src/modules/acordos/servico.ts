@@ -95,14 +95,18 @@ export function criarServicoAcordos(pool: pg.Pool, erp: ClienteErp, cobranca: Se
     return rowCount === 1
   }
 
-  /** Ao iniciar: um envio interrompido por queda do processo pode ter chegado ao ERP. */
+  /**
+   * Um envio interrompido por queda do processo pode ter chegado ao ERP.
+   * Espera 30 s, bem acima do limite do ERP, para nao mexer em um envio que outro processo ainda faz.
+   */
   async function recuperarInterrompidos() {
     const { rows } = await pool.query<{ id: string; conversa_id: string | null }>(
-      "SELECT id, conversa_id FROM atendimento.acordos WHERE estado = 'enviando'")
+      "SELECT id, conversa_id FROM atendimento.acordos WHERE estado = 'enviando' AND atualizado_em < now() - interval '30 seconds'")
     for (const a of rows) {
       await emTransacao(pool, async (tx) => {
-        await mudarEstado(tx, a.id, 'incerto')
-        if (a.conversa_id) await transferirParaHumano(tx, a.conversa_id, 'acordo_incerto')
+        const { rowCount } = await tx.query(
+          "UPDATE atendimento.acordos SET estado = 'incerto', atualizado_em = now() WHERE id = $1 AND estado = 'enviando'", [a.id])
+        if (rowCount && a.conversa_id) await transferirParaHumano(tx, a.conversa_id, 'acordo_incerto')
       })
     }
     return rows.length

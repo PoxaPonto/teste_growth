@@ -12,8 +12,16 @@ const app = await criarApp({
   senhas: { atendente: config.ATENDENTE_SENHA, admin: config.ADMIN_SENHA },
 })
 
-const interrompidos = await servicos.acordos.recuperarInterrompidos()
-if (interrompidos) app.log.warn({ interrompidos }, 'acordos interrompidos marcados como incertos')
+async function recuperarAcordos() {
+  try {
+    const interrompidos = await servicos.acordos.recuperarInterrompidos()
+    if (interrompidos) app.log.warn({ interrompidos }, 'acordos interrompidos marcados como incertos')
+  } catch (erro) {
+    app.log.error({ err: erro }, 'falha ao recuperar acordos')
+  }
+}
+await recuperarAcordos()
+setInterval(recuperarAcordos, 30_000).unref()
 
 const worker = criarWorker(pool, {
   responder: criarAgente({

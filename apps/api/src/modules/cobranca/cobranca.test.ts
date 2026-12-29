@@ -172,7 +172,10 @@ test('mais de 90 dias e 6x nao geram proposta', async () => {
 test('processo caiu durante o envio: vira incerto ao reiniciar, sem reenviar', async () => {
   const c = await verificada()
   const id = await propor(c)
-  await banco.pool.query("UPDATE atendimento.acordos SET estado = 'enviando' WHERE id = $1", [id])
+  await banco.pool.query("UPDATE atendimento.acordos SET estado = 'enviando', atualizado_em = now() WHERE id = $1", [id])
+  // Recente: outro processo ainda pode estar enviando.
+  assert.equal(await acordos.recuperarInterrompidos(), 0)
+  await banco.pool.query("UPDATE atendimento.acordos SET atualizado_em = now() - interval '1 minute' WHERE id = $1", [id])
   assert.equal(await acordos.recuperarInterrompidos(), 1)
   assert.equal(await estado(id), 'incerto')
   assert.equal(posts.length, 0)

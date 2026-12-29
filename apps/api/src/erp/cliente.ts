@@ -53,7 +53,8 @@ export interface ClienteErp {
   pagamentos(associadoId: number): Promise<Pagamento[]>
   segundaVia(boletoId: number): Promise<SegundaVia | null>
   criarAcordo(pedido: PedidoAcordo): Promise<ResultadoAcordo>
-  baixarPdf(url: string): Promise<Buffer>
+  /** null: o ERP nao tem mais este documento. */
+  baixarPdf(url: string): Promise<Buffer | null>
 }
 
 interface Opcoes { timeoutMs?: number; esperaRepeticaoMs?: number }
@@ -123,6 +124,7 @@ export function criarClienteErp(urlBase: string, opcoes: Opcoes = {}): ClienteEr
       for (let tentativa = 1; tentativa <= 2; tentativa++) {
         try {
           const r = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), redirect: 'error' })
+          if (r.status === 404) return null
           const pdf = r.ok ? Buffer.from(await r.arrayBuffer()) : null
           if (pdf?.subarray(0, 5).toString() === '%PDF-') return pdf
         } catch { /* tenta de novo */ }

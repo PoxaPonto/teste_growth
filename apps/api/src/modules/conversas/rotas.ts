@@ -116,13 +116,15 @@ export function rotasDoAssociado(app: FastifyInstance, { pool, identidade, cobra
     const { id } = idDoCaminho.parse(req.params)
     const conversa = await exigirConversa(req, resposta)
     if (!conversa) return resposta
+    // Abre em outra aba, entao o erro precisa ser legivel para quem clicou.
+    const aviso = (codigo: number, texto: string) => resposta.code(codigo).type('text/plain; charset=utf-8').send(texto)
     try {
       const pdf = conversa.associado_id ? await cobranca.baixarDocumento(conversa.associado_id, id) : null
-      if (!pdf) return resposta.code(404).send({ erro: 'nao_encontrado' })
+      if (!pdf) return aviso(404, 'Este boleto não está mais disponível. Volte ao chat e peça a segunda via de novo.')
       return resposta.type('application/pdf').header('cache-control', 'private, no-store')
         .header('content-disposition', 'inline; filename="boleto-ficticio.pdf"').send(pdf)
     } catch (erro) {
-      if (erro instanceof ErroErp) return resposta.code(503).send({ erro: 'indisponivel' })
+      if (erro instanceof ErroErp) return aviso(503, 'Não foi possível abrir o boleto agora. Volte ao chat e tente de novo em instantes.')
       throw erro
     }
   })

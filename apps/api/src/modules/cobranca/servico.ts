@@ -119,9 +119,22 @@ export function criarServicoCobranca(pool: pg.Pool, erp: ClienteErp) {
   }
 
   async function baixarDocumento(associadoId: number, documentoId: string) {
-    const { rows: [doc] } = await pool.query<{ url_origem: string }>(
-      'SELECT url_origem FROM atendimento.documentos WHERE id = $1 AND associado_id = $2', [documentoId, associadoId])
-    return doc ? erp.baixarPdf(doc.url_origem) : null
+    const { rows: [doc] } = await pool.query<{ url_origem: string; boleto_id: number; linha_digitavel: string; vencimento: string }>(
+      `SELECT url_origem, boleto_id, linha_digitavel, vencimento::text FROM atendimento.documentos
+       WHERE id = $1 AND associado_id = $2`, [documentoId, associadoId])
+    if (!doc) return null
+    const pdf = await erp.baixarPdf(doc.url_origem)
+    if (pdf) return pdf
+    // O ERP descartou o arquivo. So troca por outra via se o boleto ainda for deste associado e igual ao mostrado no chat.
+    const aberto = (await erp.boletosAbertos(associadoId)).some((b) => b.id === doc.boleto_id)
+    const via = aberto ? await erp.segundaVia(doc.boleto_id) : null
+    if (via?.linha_digitavel !== doc.linha_digitavel || via.novo_vencimento !== doc.vencimento) {
+      // Vencida, deixa de ser reaproveitada: o proximo pedido gera uma via nova.
+      await pool.query("UPDATE atendimento.documentos SET vencimento = '2000-01-01' WHERE id = $1", [documentoId])
+      return null
+    }
+    await pool.query('UPDATE atendimento.documentos SET url_origem = $2 WHERE id = $1', [documentoId, via.url_pdf])
+    return erp.baixarPdf(via.url_pdf)
   }
 
   return { consultarDivida, prepararDivida, emitirSegundaVia, baixarDocumento, situacaoPagamentos, boletosAbertos: erp.boletosAbertos }

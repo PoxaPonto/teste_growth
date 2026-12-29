@@ -18,6 +18,9 @@ let posts: PedidoAcordo[]
 let vias: number
 let valores: number
 let falhaNoValor: number | null
+let descartado: string | null
+let versao: string
+let linha: string
 let respostaAcordo: ResultadoAcordo
 const erp: ClienteErp = {
   buscarAssociado: async () => null,
@@ -32,10 +35,10 @@ const erp: ClienteErp = {
   pagamentos: async () => [],
   async segundaVia(id) {
     vias++
-    return { linha_digitavel: '00090.00001 00000.000000 00000.000083 3 16770000018990', url_pdf: `http://erp/documentos/${id}.pdf`, novo_vencimento: dia(-3) }
+    return { linha_digitavel: linha, url_pdf: `http://erp/documentos/${id}${versao}.pdf`, novo_vencimento: dia(-3) }
   },
   async criarAcordo(p) { posts.push(p); await new Promise((ok) => setTimeout(ok, 50)); return respostaAcordo },
-  baixarPdf: async () => Buffer.from('%PDF-1'),
+  baixarPdf: async (url) => (url === descartado ? null : Buffer.from('%PDF-1')),
 }
 
 let banco: Awaited<ReturnType<typeof criarBancoDeTeste>>
@@ -50,6 +53,7 @@ after(() => banco?.remover())
 beforeEach(async () => {
   abertos = [boleto(1, 80), boleto(2, 50), boleto(3, 20)]
   posts = []; vias = 0; valores = 0; falhaNoValor = null
+  descartado = null; versao = ''; linha = '00090.00001 00000.000000 00000.000083 3 16770000018990'
   respostaAcordo = { situacao: 'criado', acordo: { acordo_id: 77, parcelas: [{ numero: 1, valor: 20000, vencimento: '2027-01-28' }] } }
   await banco.pool.query('TRUNCATE atendimento.conversas, atendimento.acordos, atendimento.documentos CASCADE')
 })
@@ -172,4 +176,19 @@ test('processo caiu durante o envio: vira incerto ao reiniciar, sem reenviar', a
   assert.equal(await acordos.recuperarInterrompidos(), 1)
   assert.equal(await estado(id), 'incerto')
   assert.equal(posts.length, 0)
+})
+
+test('ERP descartou o PDF: troca por outra via igual; se mudou, nao entrega e a proxima e nova', async () => {
+  const a = (await cobranca.emitirSegundaVia(2, 1))!
+  descartado = 'http://erp/documentos/1.pdf'
+  versao = 'b'
+  assert.ok(await cobranca.baixarDocumento(2, a.documento_id))
+  assert.equal(vias, 2)
+  descartado = 'http://erp/documentos/1b.pdf'
+  versao = 'c'
+  linha = '00090.00001 00000.000000 00000.000083 3 16770000099990'
+  assert.equal(await cobranca.baixarDocumento(2, a.documento_id), null)
+  const nova = (await cobranca.emitirSegundaVia(2, 1))!
+  assert.notEqual(nova.documento_id, a.documento_id)
+  assert.equal(nova.valor, 99990)
 })

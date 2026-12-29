@@ -1,0 +1,24 @@
+{
+  "name": "teste-growth",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "start": "concurrently -k -n erp,api,web -c yellow,cyan,magenta \"npm run dev -w erp-sim\" \"npm run dev -w api\" \"npm run dev -w web\"",
+    "migrate": "npm run migrate -w api",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "concurrently": "^10.1.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
+  }
+}

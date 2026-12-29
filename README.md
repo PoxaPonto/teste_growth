@@ -18,6 +18,14 @@ npm start
 
 O `setup` gera o `.env`, sobe o banco e mostra as senhas do atendente e do administrador. Depois, abra http://127.0.0.1:5173/admin, entre como administrador e cadastre o provedor, o modelo e a chave da IA.
 
+| Tela | Endereço |
+|---|---|
+| Chat do associado | http://127.0.0.1:5173 |
+| Painel do atendente | http://127.0.0.1:5173/atendente |
+| Configuração da IA | http://127.0.0.1:5173/admin |
+
+Para testar o chat, use os [CPFs fictícios](apps/erp-sim/README.md#associados-fictícios).
+
 ## Avaliar o agente
 
 ```bash

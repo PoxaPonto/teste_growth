@@ -1,6 +1,6 @@
 import type pg from 'pg'
 import { emTransacao } from '../../db/transacao.ts'
-import type { Autor, Modo } from '../conversas/repositorio.ts'
+import type { Anexo, Autor, Modo } from '../conversas/repositorio.ts'
 import { ehSaudacao, ESPERA } from './agrupamento.ts'
 
 const MAXIMO_POR_MINUTO = 20
@@ -44,11 +44,21 @@ export function receberMensagem(pool: pg.Pool, conversaId: string, clienteId: st
   })
 }
 
-export interface Mensagem { id: number; autor: Autor; texto: string; criada_em: Date }
+export interface Mensagem {
+  id: number
+  autor: Autor
+  texto: string
+  anexo: Anexo | null
+  /** Estado atual da proposta, quando o anexo e uma. */
+  estado_acordo: string | null
+  criada_em: Date
+}
 
 export async function listarMensagens(db: pg.Pool | pg.PoolClient, conversaId: string, depoisDe = 0) {
   const { rows } = await db.query<Mensagem>(
-    `SELECT id, autor, texto, criada_em FROM atendimento.mensagens
-     WHERE conversa_id = $1 AND id > $2 ORDER BY id`, [conversaId, depoisDe])
+    `SELECT m.id, m.autor, m.texto, m.anexo, a.estado AS estado_acordo, m.criada_em
+     FROM atendimento.mensagens m
+     LEFT JOIN atendimento.acordos a ON a.id = (m.anexo->>'acordo_id')::uuid
+     WHERE m.conversa_id = $1 AND m.id > $2 ORDER BY m.id`, [conversaId, depoisDe])
   return rows
 }

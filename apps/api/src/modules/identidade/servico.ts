@@ -88,9 +88,9 @@ export function criarServicoIdentidade(pool: pg.Pool, erp: Pick<ClienteErp, 'bus
     if (associado && associado.data_nascimento === t.nascimento) {
       await tx.query('DELETE FROM atendimento.erros_cpf WHERE cpf_hash = $1', [hashCpf(t.cpf)])
       await tx.query(
-        `UPDATE atendimento.conversas SET modo = 'bot', associado_id = $2, associado_nome = $3,
+        `UPDATE atendimento.conversas SET modo = 'bot', associado_id = $2, associado_nome = $3, veiculos = $4,
            verificada_em = now(), ultima_atividade = now(),
-           erros_identidade = greatest(0, erros_identidade - 1) WHERE id = $1`, [t.conversaId, associado.id, associado.nome])
+           erros_identidade = greatest(0, erros_identidade - 1) WHERE id = $1`, [t.conversaId, associado.id, associado.nome, JSON.stringify(associado.veiculos)])
       const primeiroNome = associado.nome.split(' ')[0]
       await publicar(tx, t.conversaId, 'bot', `Olá, ${primeiroNome}! Seus dados foram confirmados. Como posso ajudar?`)
       const r = { resultado: 'verificado', nome: associado.nome } as const

@@ -5,7 +5,7 @@ import { emTransacao } from '../../db/transacao.ts'
 export type Banco = pg.Pool | pg.PoolClient
 export type Modo = 'identificacao' | 'bot' | 'fila' | 'humano' | 'encerrada'
 export type Autor = 'associado' | 'bot' | 'atendente' | 'sistema'
-export type MotivoFila = 'verificacao_bloqueada' | 'demora' | 'falha_tecnica' | 'pedido_do_associado'
+export type MotivoFila = 'verificacao_bloqueada' | 'demora' | 'falha_tecnica' | 'pedido_do_associado' | 'acordo_incerto'
 
 export interface Conversa {
   id: string
@@ -14,6 +14,11 @@ export interface Conversa {
   associado_nome: string | null
   digitando: boolean
 }
+
+/** Cartao mostrado no chat. Valores em centavos. */
+export type Anexo =
+  | { tipo: 'boleto'; documento_id: string; placa: string; competencia: string; valor: number; vencimento: string; linha_digitavel: string; sem_encargos: boolean }
+  | { tipo: 'proposta'; acordo_id: string; total: number; entrada: number; parcelas: number[] }
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest()
 
@@ -38,16 +43,17 @@ export async function buscarPorToken(db: Banco, token: string): Promise<Conversa
   return rows[0] ?? null
 }
 
-export async function publicar(db: Banco, conversaId: string, autor: Autor, texto: string) {
+export async function publicar(db: Banco, conversaId: string, autor: Autor, texto: string, anexo?: Anexo) {
   await db.query(
-    'INSERT INTO atendimento.mensagens (conversa_id, autor, texto, processada_em) VALUES ($1, $2, $3, now())',
-    [conversaId, autor, texto])
+    'INSERT INTO atendimento.mensagens (conversa_id, autor, texto, anexo, processada_em) VALUES ($1, $2, $3, $4, now())',
+    [conversaId, autor, texto, anexo ? JSON.stringify(anexo) : null])
 }
 
 const AVISO_FILA: Record<MotivoFila, string> = {
   verificacao_bloqueada: 'Não consegui confirmar seus dados. Por segurança, passei você para um atendente.',
   demora: 'A consulta demorou mais do que deveria. Passei você para um atendente.',
   falha_tecnica: 'Tive um problema e não consegui concluir seu pedido. Passei você para um atendente.',
+  acordo_incerto: 'Não recebi a confirmação do acordo. Ele pode ter sido registrado, então não faça outro. Passei você para um atendente conferir.',
   pedido_do_associado: 'Certo, passei você para um atendente.',
 }
 

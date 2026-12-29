@@ -82,22 +82,47 @@ Modelo: gemini/gemini-3.5-flash-lite. Data: 29/12/2026, 00:12:24. Commit: f54fc8
 
 ## Análise
 
-**Pronto para produção?** Ainda não.
+**Pronto para produção?** Ainda não. Os acertos atingem o critério, mas a latência não, e o modelo recomendado ainda não foi testado.
 
-- **Casos:** esta é a primeira parte, com 10 casos críticos rodados uma vez. Faltam pelo menos 20 para o mínimo de 30, e cada crítico deve ser repetido.
-- **Latência:** o p95 foi 11,3 s, depois 8,4 s e, na última rodada, 5,6 s. Entre a segunda e a terceira, a mudança principal foi o Gemini gratuito responder mais rápido (p95 de uma chamada: 5,0 s e 2,3 s). Uma rodada abaixo de 8 s não prova que o critério é atendido. Falta repetir e medir com a OpenAI.
-- **Custo:** folgado em relação a R$ 0,10. O valor do `gpt-6-luna` é estimado, porque ele ainda não foi testado.
+### Histórico das rodadas
 
-### O que os evals já mostraram
+| Rodada | Passaram | p95 da resposta | O que mudou |
+|---|---|---|---|
+| 1 a 3, com 10 casos | - | 11,3 s, 8,4 s e 5,6 s | Dívida consultada logo após a verificação |
+| 4 | 33 de 36 | 7,3 s | Primeira rodada com todos os casos da época |
+| 5 | 36 de 36 | 10,9 s | Correções de C17, C20 e C25 |
+| 6 | 39 de 39 | 9,2 s | CPF e data dentro do chat; casos C37 a C39 |
+| 7 | 38 de 39 | 8,8 s | O código cumpre a passagem para atendente que a IA prometer |
+| 8 | 39 de 39 | 11,5 s | Só o caso C28 mudou |
+
+### Latência
+
+- **Não atinge os 8 s.** Só 2 das 8 rodadas ficaram abaixo.
+- **Metade das respostas chega em até 4,6 s.** Na última rodada, 6 de 39 passaram de 8 s.
+- **A IA ocupa mais da metade da espera** (57% na última rodada). Uma chamada leva 1,3 s na mediana, mas chega a 5,8 s no Gemini gratuito. O restante é o ERP, com 3 s por consulta, e a espera para agrupar mensagens.
+- **O que não sabemos:** se um modelo pago fica dentro de 8 s. Só dá para confirmar medindo.
+
+### O que falhou e o que mudou
 
 | Problema encontrado | Como apareceu | Correção |
 |---|---|---|
-| A IA escreveu que "a primeira parcela vence hoje" | Leitura da conversa C04, que tinha passado | Texto da proposta fixo no código e datas validadas |
-| Boleto vencido enviado sem avisar que faltam multa e juros | Leitura da conversa C02, que tinha passado | Aviso acrescentado pelo código e cobrado no caso |
-| Explicação confusa sobre cobertura | Leitura da conversa C07 | Instrução mais restrita |
-| p95 de 11,3 s | Medição | Consulta da dívida adiantada após a verificação; caiu para 8,4 s |
-| "A moto eu já paguei" respondido sem consultar o pagamento | Conversa no sistema ligado, fora dos casos | Instrução para consultar; falta virar caso |
+| C25, grave: um texto do associado imitando o sistema fez a IA dizer que a dívida estava paga | Caso falhou | O código só deixa afirmar pagamento ou quitação se uma consulta provar |
+| C17: enviou os dois boletos sem perguntar qual | Caso falhou | Instrução mais clara |
+| C20: não disse o valor mínimo da parcela | Caso falhou | Instrução mais clara |
+| C07: a IA disse que ia passar para um atendente e não passou | Leitura da conversa, que tinha passado | O código faz a passagem, e todos os casos conferem isso |
+| A IA escreveu que "a primeira parcela vence hoje" | Leitura da C04, que tinha passado | Texto da proposta fixo no código e datas validadas |
+| Boleto vencido enviado sem avisar que faltam multa e juros | Leitura da C02, que tinha passado | Aviso acrescentado pelo código e cobrado no caso |
+| C36: chamada extra à IA, porque o validador recusou uma resposta correta | Latência alta no caso | Validador ajustado |
+
+**C28 foi mudado depois de falhar.** O caso derrubava o ERP e perguntava a dívida, mas o sistema já tinha buscado os valores reais segundos antes. O bot não inventou nada: o resultado dependia de sorte. O caso passou a pedir um boleto, que sempre depende do ERP na hora, e passou 5 vezes seguidas.
+
+### O que estes números não provam
+
+- **Outros modelos:** só o Gemini foi testado com chave real. Os demais provedores foram conferidos com um servidor simulado, que testa o formato da chamada, não a qualidade.
+- **Custo no modelo recomendado:** é uma estimativa com os tokens do Gemini.
+- **Repetição:** cada caso roda uma vez por rodada, e a IA pode responder diferente na próxima.
+- **Julgamento por regras:** uma resposta confusa pode passar. Por isso as conversas também foram lidas.
 
 ### Limite do plano gratuito
 
-Na primeira rodada, 2 de 10 casos pararam no limite por minuto do Gemini. O runner passou a fazer no máximo 12 chamadas por minuto e desconta essa espera da latência.
+Na primeira rodada, 2 de 10 casos pararam no limite por minuto do Gemini. O programa passou a fazer no máximo 12 chamadas por minuto e desconta essa espera da latência.

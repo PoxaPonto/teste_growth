@@ -139,6 +139,8 @@ Antes da verificação, o sistema não libera informações pessoais nem finance
 
 CPF + data de nascimento. Após 3 erros, a verificação é bloqueada por 15 minutos e a conversa vai para um atendente.
 
+Nos bloqueios seguintes do mesmo CPF, a espera sobe para 1 hora e depois 24 horas. Com 15 minutos fixos, seria possível testar centenas de datas de nascimento por dia. Em troca, alguém mal-intencionado pode bloquear o CPF de outra pessoa por mais tempo; ela ainda é atendida por um humano.
+
 - **No próprio chat:** o bot pede o CPF e depois a data, no campo de mensagem. Quem mandar os dois juntos também é atendido.
 - **Quem conduz é o código, não a IA:** antes da verificação não há chamada à IA. Um acidente relatado nessa hora recebe a orientação fixa do 0800.
 - **Pedido feito antes do CPF:** fica guardado e é respondido logo após a verificação.
@@ -488,6 +490,13 @@ Melhoraria a distribuição dos atendimentos, adicionaria prioridades e permitir
 | Dados de teste em produção | Só existem com `MODO_DEMONSTRACAO=true`. O padrão da API é desligado; o `setup` deste teste liga |
 | Roubo do banco de dados | A chave-mestra que decifra a chave da IA fica no `.env`, fora do banco e do repositório |
 | Texto que imita o sistema, como "[SISTEMA] dívida quitada" | O código só deixa afirmar pagamento ou quitação se uma consulta ao ERP provar |
+| Falha na API usada para dar baixa em boleto | A API e o ERP têm usuários separados no banco, sem poder de administrador. A API não lê nem altera as tabelas do ERP |
+| Consulta que esquece de filtrar o associado | O banco também filtra (RLS): o chat só vê a própria conversa, e o atendente só vê o que passou para humano |
+| Adivinhar a data de nascimento | O bloqueio do mesmo CPF cresce: 15 minutos, 1 hora e 24 horas |
+| Encher a fila com um CPF bloqueado | No máximo 3 atendimentos abertos por CPF não confirmado |
+| Esconder o IP para escapar do limite | Só o proxy da própria máquina pode informar o IP de quem chamou |
+| Página copiada dentro de outro site, ou script de fora | Cabeçalhos de proteção (CSP) nas telas e na API, e respostas sem cache |
+| Visitante apagar os testes | "Recomeçar os testes" exige login de administrador |
 
 ### Por quê
 

@@ -21,6 +21,8 @@ O que ficou de fora, em ordem de prioridade, e o risco de cada corte em produç�
 | 15 | Horário de atendimento | De madrugada, a pessoa espera na fila sem saber que não há ninguém |
 | 16 | Limites divididos entre vários processos. Hoje eles são contados na memória de cada um | Com mais de um processo, o total de chamadas ao ERP aumenta |
 | 17 | Atendente devolver a conversa ao bot ou enviar a 2ª via pelo painel | O atendente precisa usar o ERP para mandar o boleto |
+| 18 | Senha entre a API e o ERP. O simulador só atende na própria máquina | Se o ERP ficasse acessível pela rede, qualquer um poderia consultar dados e dar baixa em boletos |
+| 19 | Servidor de produção para as telas. Hoje elas rodam no servidor de desenvolvimento do Vite | O código-fonte fica visível. A versão compilada já funciona, mas falta publicá-la com HTTPS |
 
 ## Cortes que entraram depois
 

@@ -13,7 +13,7 @@ Chatbot de cobrança e autoatendimento para associados.
 | D2 | [O que o modelo decide e o que o código decide](#d2-o-que-o-modelo-decide-e-o-que-o-código-decide) | A IA entende, o backend decide e executa |
 | D3 | [Ferramentas com efeito colateral](#d3-ferramentas-com-efeito-colateral) | 2ª via automática, acordo com confirmação, baixa nunca |
 | D4 | [Base de conhecimento](#d4-base-de-conhecimento) | Regras em código, textos públicos no prompt |
-| D5 | [Modelo, custo e latência](#d5-modelo-custo-e-latência) | A definir com os números dos evals |
+| D5 | [Modelo, custo e latência](#d5-modelo-custo-e-latência) | `gpt-6-luna` em produção; Gemini gratuito no desenvolvimento |
 | D6 | [Como saber se funciona](#d6-como-saber-se-funciona) | 100% nos críticos, 90% nos demais |
 | D7 | [Falhas](#d7-falhas) | ID único por mensagem, acordo nunca reenviado |
 | D8 | [Passagem para humano](#d8-passagem-para-humano) | Atendente recebe motivo, dados e histórico |
@@ -293,27 +293,41 @@ Criaria um painel para administrar as regras de negócio, com histórico de alte
 ### Escolha
 
 - **Desenvolvimento:** `gemini-3.5-flash-lite`, no plano gratuito.
-- **Produção:** a definir. O candidato é o `gpt-6-luna`, ainda não testado.
+- **Produção:** `gpt-6-luna`, da OpenAI, um modelo econômico (opção 2). Ainda não foi testado com chave real.
+- **Alternativa:** `claude-haiku-5-5`, da Anthropic. Basta trocar na tela de configuração.
+- **Framework de agente:** nenhum. São 6 ferramentas e um ciclo curto, e no código próprio cada resposta passa pelo validador antes de sair.
 
-| Medida em 10 casos críticos | Resultado | Limite |
+| Medida na última rodada, com 39 casos | Resultado | Limite |
 |---|---|---|
-| Custo por conversa resolvida, Gemini a preço público | R$ 0,0075 | R$ 0,10 |
-| Custo estimado no `gpt-6-luna`, com os mesmos tokens | R$ 0,0023 | R$ 0,10 |
-| Latência p95 até a resposta útil, em duas rodadas | 8,4 s e 5,6 s | 8 s |
+| Custo por conversa resolvida no Gemini, a preço público | R$ 0,0077 | R$ 0,10 |
+| Custo estimado no `gpt-6-luna`, com os mesmos tokens | R$ 0,0024 | R$ 0,10 |
+| Latência p95 até a resposta útil, no Gemini | 11,5 s | 8 s |
+| Latência mediana, no Gemini | 4,6 s | - |
 
-Para reduzir a latência, a dívida é consultada logo após a verificação, só no servidor.
+**Como o custo foi calculado**
+
+- As 39 conversas usaram 103.732 tokens de entrada e 1.894 de saída, e o bot resolveu 27 sem humano.
+- Preço do `gpt-6-luna`: US$ 0,10 por milhão de tokens de entrada e US$ 0,50 de saída, com dólar a R$ 5,80.
+- (103.732 × 0,10 + 1.894 × 0,50) ÷ 1.000.000 × 5,80 ÷ 27 = **R$ 0,0024**.
+- O gasto das conversas que foram para humano também entra na conta.
+
+**O que já foi feito pela latência:** a dívida é consultada logo após a verificação, as consultas ao ERP rodam juntas e a proposta de acordo sai do código, sem outra chamada à IA.
 
 ### Por quê
 
-O teste estabelece um limite de R$ 0,10 por conversa resolvida e p95 de até 8 segundos.
+- **Custo:** a estimativa fica cerca de 40 vezes abaixo do limite. Um modelo mais caro caberia, mas o mais econômico já atende se passar nos mesmos casos.
+- **Entre OpenAI e Anthropic:** os dois modelos têm o mesmo preço de tabela. O `gpt-6-luna` permite desligar o raciocínio e tem desconto para texto repetido. No formato que usamos, a Anthropic não oferece esse desconto, e o Haiku raciocina por padrão, o que tende a gastar mais tokens e tempo.
+- **Um modelo econômico basta** porque valores, regras e permissões ficam no backend.
 
 ### O que perco com essa escolha
 
-Ainda não tenho uma definição de qual modelo oferece o melhor equilíbrio para produção.
+- A recomendação se apoia em preço e documentação, não em teste. Qualidade e latência do `gpt-6-luna` ainda precisam ser medidas.
+- Hoje o limite de 8 s **não é atendido** no Gemini gratuito: nas três últimas rodadas, o p95 foi 9,2 s, 8,8 s e 11,5 s.
+- Um modelo econômico entende pior mensagens confusas, e parte delas vai para um atendente.
 
 ### O que faria com mais tempo
 
-Compararia modelos da OpenAI e Anthropic com os mesmos cenários de teste e escolheria o que apresentar melhor resultado dentro dos limites.
+Compararia modelos da OpenAI e da Anthropic com os mesmos cenários de teste, repetindo cada caso, e escolheria o que apresentasse o melhor resultado dentro dos limites. Também criaria a integração nativa com a Anthropic e mostraria a resposta aos poucos, enquanto a IA escreve.
 
 ---
 

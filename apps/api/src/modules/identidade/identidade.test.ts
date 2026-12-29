@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { after, before, beforeEach, test } from 'node:test'
+import { criarBancoDeTeste } from '../../db/banco-de-teste.ts'
+import { ErroErp, type Associado } from '../../erp/cliente.ts'
+import { criarConversa } from '../conversas/repositorio.ts'
+import { cpfValido, limparCpf } from './cpf.ts'
+import { criarServicoIdentidade } from './servico.ts'
+
+const JOANA: Associado = { id: 2, nome: 'Joana Ribeiro', cpf: '98765432100', data_nascimento: '1990-09-02', veiculos: [] }
+let banco: Awaited<ReturnType<typeof criarBancoDeTeste>>
+let chamadas = 0
+let falhar = false
+let servico: ReturnType<typeof criarServicoIdentidade>
+
+before(async () => {
+  banco = await criarBancoDeTeste()
+  servico = criarServicoIdentidade(banco.pool, {
+    async buscarAssociado(cpf) {
+      chamadas++
+      await new Promise((ok) => setTimeout(ok, 20))
+      if (falhar) throw new ErroErp('fora')
+      return cpf === JOANA.cpf ? JOANA : null
+    },
+  }, 'ab'.repeat(32))
+})
+after(() => banco?.remover())
+beforeEach(async () => {
+  chamadas = 0
+  falhar = false
+  await banco.pool.query('TRUNCATE atendimento.conversas, atendimento.erros_cpf CASCADE')
+})
+
+const nova = async () => (await criarConversa(banco.pool)).id
+const tentar = (conversaId: string, nascimento: string, cpf = JOANA.cpf, tentativaId: string = randomUUID()) =>
+  servico.verificar({ conversaId, tentativaId, cpf, nascimento })
+const conversa = async (id: string) =>
+  (await banco.pool.query('SELECT * FROM atendimento.conversas WHERE id = $1', [id])).rows[0]
+const ERRADA = '1980-01-01'
+
+test('CPF: aceita com mascara e recusa digito errado e repetidos', () => {
+  assert.equal(cpfValido(limparCpf('123.456.789-09')), true)
+  for (const c of ['55566677788', '11111111111', '123', '']) assert.equal(cpfValido(c), false)
+})
+
+test('dados certos liberam o bot e cumprimentam pelo nome', async () => {
+  const id = await nova()
+  assert.deepEqual(await tentar(id, '1990-09-02'), { resultado: 'verificado', nome: 'Joana Ribeiro' })
+  const c = await conversa(id)
+  assert.equal(c.modo, 'bot')
+  assert.equal(c.associado_id, 2)
+  const { rows } = await banco.pool.query('SELECT texto FROM atendimento.mensagens WHERE conversa_id = $1', [id])
+  assert.match(rows[0].texto, /^Olá, Joana!/)
+})
+
+test('CPF inexistente e data errada recebem a mesma resposta', async () => {
+  const a = await tentar(await nova(), ERRADA)
+  const b = await tentar(await nova(), ERRADA, '12345678909')
+  assert.deepEqual(a, { resultado: 'nao_confere', tentativas_restantes: 2 })
+  assert.deepEqual(a, b)
+})
+
+test('terceiro erro manda para um atendente, sem associado vinculado', async () => {
+  const id = await nova()
+  await tentar(id, ERRADA)
+  await tentar(id, ERRADA)
+  assert.deepEqual(await tentar(id, ERRADA), { resultado: 'bloqueado' })
+  const c = await conversa(id)
+  assert.equal(c.modo, 'fila')
+  assert.equal(c.motivo_fila, 'verificacao_bloqueada')
+  assert.equal(c.associado_id, null)
+  assert.equal(c.cpf_nao_verificado, JOANA.cpf)
+  // Acertar depois nao desfaz o bloqueio.
+  assert.deepEqual(await tentar(id, '1990-09-02'), { resultado: 'bloqueado' })
+})
+
+test('trocar de CPF ou de conversa nao zera os erros', async () => {
+  const uma = await nova()
+  await tentar(uma, ERRADA, '12345678909')
+  await tentar(uma, ERRADA, '11122233396')
+  assert.equal((await tentar(uma, ERRADA)).resultado, 'bloqueado')
+  await tentar(await nova(), ERRADA)
+  await tentar(await nova(), ERRADA)
+  assert.equal((await tentar(await nova(), '1990-09-02')).resultado, 'bloqueado')
+})
+
+test('o bloqueio do CPF acaba depois de 15 minutos', async () => {
+  for (let i = 0; i < 3; i++) await tentar(await nova(), ERRADA)
+  await banco.pool.query("UPDATE atendimento.erros_cpf SET atualizado_em = now() - interval '16 minutes'")
+  assert.equal((await tentar(await nova(), '1990-09-02')).resultado, 'verificado')
+})
+
+test('reenvio da mesma tentativa conta uma vez, junto ou depois', async () => {
+  const id = await nova()
+  const t = randomUUID()
+  const [a, b] = await Promise.all([tentar(id, ERRADA, JOANA.cpf, t), tentar(id, ERRADA, JOANA.cpf, t)])
+  const c = await tentar(id, ERRADA, JOANA.cpf, t)
+  assert.deepEqual([a, b, c], Array(3).fill({ resultado: 'nao_confere', tentativas_restantes: 2 }))
+  assert.equal(chamadas, 1)
+})
+
+test('20 tentativas simultaneas consultam o ERP no maximo 3 vezes', async () => {
+  const ids = await Promise.all(Array.from({ length: 20 }, nova))
+  await Promise.all(ids.map((id) => tentar(id, ERRADA)))
+  assert.ok(chamadas <= 3, `chamadas: ${chamadas}`)
+})
+
+test('ERP fora nao gasta tentativa', async () => {
+  const id = await nova()
+  const t = randomUUID()
+  falhar = true
+  for (let i = 0; i < 4; i++) assert.deepEqual(await tentar(id, '1990-09-02', JOANA.cpf, t), { resultado: 'indisponivel' })
+  falhar = false
+  assert.equal((await tentar(id, '1990-09-02', JOANA.cpf, t)).resultado, 'verificado')
+})

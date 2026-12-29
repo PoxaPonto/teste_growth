@@ -162,7 +162,7 @@ test('encerrada nao aceita mensagem, e abrir de novo cria outra conversa', async
 })
 
 async function entrar(papel: string, senha: string) {
-  const r = await app.inject({ method: 'POST', url: '/api/painel/entrar', payload: { papel, senha } })
+  const r = await app.inject({ remoteAddress: `10.0.1.${++ip}`, method: 'POST', url: '/api/painel/entrar', payload: { papel, senha } })
   const cookies = Object.fromEntries(r.cookies.map((c) => [c.name, c.value]))
   return {
     status: r.statusCode,
@@ -324,4 +324,41 @@ test('dados de teste: desligados por padrao; ligados, listam e recomecam sem apa
     await demo.close()
     simulador.close()
   }
+})
+
+test('metricas: so administrador, e os numeros batem com as conversas', async () => {
+  const URL = '/api/admin/metricas?dias=7'
+  assert.equal((await app.inject({ method: 'GET', url: URL })).statusCode, 401)
+  assert.equal((await (await entrar('atendente', 'senha-atendente')).chamar('GET', URL)).statusCode, 403)
+  await banco.pool.query('TRUNCATE atendimento.conversas CASCADE')
+  const nova = async (modo: string, motivo: string | null, ha = '1 hour') => (await banco.pool.query(
+    `INSERT INTO atendimento.conversas (canal, token_hash, modo, motivo_fila, na_fila_desde, associado_id, associado_nome, verificada_em, criada_em, ultima_atividade)
+     VALUES ('web', gen_random_uuid()::text::bytea, $1, $2, now(), 2, 'Joana', now() - $3::interval, now() - $3::interval, now()) RETURNING id`, [modo, motivo, ha])).rows[0].id
+  const base = Date.now() - 60_000
+  const falas = (id: string, ...lista: [string, number][]) => Promise.all(lista.map(([autor, s]) => banco.pool.query(
+    "INSERT INTO atendimento.mensagens (id, conversa_id, autor, texto, criada_em) OVERRIDING SYSTEM VALUE VALUES (100000 + $3, $1, $2, 'x', $4)", [id, autor, s, new Date(base + s * 1000)])))
+  const turno = (id: string, modelo: string) => banco.pool.query(
+    `INSERT INTO atendimento.turnos_ia (conversa_id, provedor, modelo, chamadas, tokens_entrada, tokens_cache, tokens_saida, ferramentas, latencia_ia_ms, latencia_total_ms, valores_bloqueados)
+     VALUES ($1, 'openai', $2, 1, 1000000, 0, 0, '{}', 1, 1, 1)`, [id, modelo])
+  const resolvida = await nova('encerrada', null)
+  await turno(resolvida, 'gpt-6-luna')
+  // 5 s ate a resposta util; o aviso no meio e o segundo cartao nao contam.
+  await falas(resolvida, ['associado', 0], ['sistema', 3], ['bot', 5], ['bot', 6])
+  const humano = await nova('fila', 'sinistro')
+  await turno(humano, 'gpt-6-luna')
+  await nova('bot', null)
+  await nova('encerrada', 'sinistro', '20 days')
+  const admin = await entrar('admin', 'senha-admin')
+  const resposta = await admin.chamar('GET', URL)
+  assert.equal(resposta.statusCode, 200, resposta.body)
+  const m = resposta.json()
+  assert.deepEqual(m.conversas, { iniciadas: 3, verificadas: 3, humano: 1, resolvidas: 1, na_fila: 1 })
+  assert.deepEqual(m.motivos, [{ motivo: 'sinistro', total: 1 }])
+  assert.deepEqual([m.tempo.respostas, Math.round(m.tempo.p95_ms)], [1, 5000])
+  // O gasto da conversa que foi para humano tambem entra.
+  assert.equal(m.custo.por_resolvida.toFixed(2), '1.16')
+  assert.equal(m.respostas_bloqueadas, 2)
+  await turno(humano, 'modelo-sem-preco')
+  assert.equal((await admin.chamar('GET', URL)).json().custo.total, null)
+  assert.equal((await admin.chamar('GET', '/api/admin/metricas?dias=9999')).statusCode, 400)
 })

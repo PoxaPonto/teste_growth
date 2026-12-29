@@ -46,6 +46,7 @@ export function Colinha({ preencher, aoRecomecar }: { preencher: (texto: string)
         <nav aria-label="Outras telas">
           <a href="/atendente" target="_blank" rel="noreferrer">Painel do atendente</a>
           <a href="/admin" target="_blank" rel="noreferrer">Configuração da IA</a>
+          <a href="/admin/metricas" target="_blank" rel="noreferrer">Métricas</a>
         </nav>
         <button type="button" className="botao discreto" onClick={recomecar}>Recomeçar os testes</button>
         <p className="ajuda" role="status">{situacao}</p>

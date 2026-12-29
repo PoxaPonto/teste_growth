@@ -105,7 +105,7 @@ export function ConfiguracaoIa({ sair }: { sair: () => void }) {
     <main className="pagina">
       <header className="topo">
         <h1>IA do atendimento</h1>
-        <button type="button" className="botao discreto" onClick={sair}>Sair</button>
+        <div className="acoes"><a href="/admin/metricas">Métricas</a><button type="button" className="botao discreto" onClick={sair}>Sair</button></div>
       </header>
 
       {atual

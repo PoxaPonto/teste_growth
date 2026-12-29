@@ -15,6 +15,7 @@ import { rotasDoAssociado } from './modules/conversas/rotas.ts'
 import { rotasDeDemonstracao } from './modules/demonstracao/rotas.ts'
 import { criarIdentificacaoNoChat } from './modules/identidade/conversa.ts'
 import { criarServicoIdentidade } from './modules/identidade/servico.ts'
+import { calcularMetricas } from './modules/metricas/servico.ts'
 import { criarSessaoPainel, type Papel } from './modules/painel/sessao.ts'
 
 interface Dependencias {
@@ -75,6 +76,10 @@ export async function criarApp({ pool, senhas, servicos, logger = false, demonst
   sessao.rotas(app)
   rotasDoAtendente(app, pool, servicos.cobranca, sessao)
   rotasDeConfiguracao(app, servicos.configuracao, sessao)
+  app.get('/api/admin/metricas', { preHandler: sessao.exigir('admin') }, (req) => {
+    const { dias } = z.object({ dias: z.coerce.number().int().min(1).max(90).default(7) }).parse(req.query)
+    return calcularMetricas(pool, dias)
+  })
   if (demonstracao) rotasDeDemonstracao(app, pool, demonstracao)
   rotasDoAssociado(app, { pool, ...servicos })
   return app

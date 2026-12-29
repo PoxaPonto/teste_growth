@@ -209,3 +209,25 @@ input::placeholder, textarea::placeholder { color: var(--texto-suave); opacity: 
   .colinha.aberta { max-height: 50dvh; }
   .colinha.aberta .conteudo-colinha { display: block; }
 }
+
+/* Metricas */
+.pagina.larga { width: min(100%, 52rem); }
+.pagina .topo .acoes { margin: 0; align-items: center; }
+.pagina section { margin-top: 2.5rem; }
+.pagina section h2 { margin: 0 0 .75rem; font: 600 1.5rem/1.15 'Barlow Condensed', sans-serif; }
+.periodo { display: flex; margin-top: 1.5rem; }
+.periodo button { min-height: 2.75rem; padding: 0 1rem; border: 1px solid var(--guia); background: none; color: var(--texto); font: inherit; cursor: pointer; }
+.periodo button + button { border-left: 0; }
+.periodo button:first-child { border-radius: 6px 0 0 6px; }
+.periodo button:last-child { border-radius: 0 6px 6px 0; }
+.periodo button[aria-pressed='true'] { background: var(--acostamento); font-weight: 600; box-shadow: inset 0 -3px var(--faixa); }
+.numeros { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 2rem 2.5rem; margin: 2rem 0 0; }
+.numeros dt { color: var(--texto-suave); }
+.numeros dd { margin: 0; font: 600 2.75rem/1.15 'Barlow Condensed', sans-serif; }
+.numeros small { display: block; color: var(--texto-suave); font-size: .9375rem; }
+.numeros .fora { color: var(--vermelho); font-weight: 600; }
+.numeros .dentro { color: var(--verde); font-weight: 600; }
+.barras { width: 100%; border-collapse: collapse; }
+.barras th { width: 1%; padding: .35rem 1rem .35rem 0; font-weight: 400; text-align: left; white-space: nowrap; }
+.barras td:last-child { width: 1%; padding-left: .75rem; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.barras i { display: block; height: .75rem; min-width: 4px; border-radius: 0 4px 4px 0; background: var(--placa); }

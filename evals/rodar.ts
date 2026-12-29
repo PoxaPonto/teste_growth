@@ -6,6 +6,7 @@ import { config as env } from '../apps/api/src/config.ts'
 import { pool } from '../apps/api/src/db/pool.ts'
 import { descricaoDe } from '../apps/api/src/modules/configuracao/provedores.ts'
 import { prometeAtendente } from '../apps/api/src/modules/agente/validador.ts'
+import { custoEmReais, PRECOS } from '../apps/api/src/modules/configuracao/precos.ts'
 import { criarServicoConfiguracao } from '../apps/api/src/modules/configuracao/servico.ts'
 import { criarAmbiente, type Ambiente } from './ambiente.ts'
 import { criarRitmo } from './ritmo.ts'
@@ -16,7 +17,6 @@ const { values } = parseArgs({ options: {
   // Chamadas por minuto. Sem informar: 12 no plano gratuito, livre nos demais.
   rpm: { type: 'string' },
 } })
-const precos = JSON.parse(readFileSync(new URL('./precos.json', import.meta.url), 'utf8'))
 
 interface Resultado {
   caso: Caso; passou: boolean; infra: boolean; obtido: string; resolvida: boolean
@@ -29,11 +29,7 @@ if (!ia) {
   process.exit(1)
 }
 
-function custo(modelo: string, r: Pick<Resultado, 'entrada' | 'cache' | 'saida'>): number | null {
-  const p = precos.usd_por_milhao[modelo]
-  if (!p) return null
-  return ((r.entrada - r.cache) * p.entrada + r.cache * p.cache + r.saida * p.saida) / 1e6 * precos.cambio
-}
+const custo = (modelo: string, r: Pick<Resultado, 'entrada' | 'cache' | 'saida'>) => custoEmReais(modelo, r)
 
 async function rodar(caso: Caso, ambiente: Ambiente): Promise<Resultado> {
   await ambiente.zerar()
@@ -127,7 +123,7 @@ const relatorio = `Modelo: ${ia.provedor}/${ia.modelo}. Data: ${new Date().toLoc
 | Latência p95 até a resposta útil | ${latencias.length ? seg(p95(latencias)) : '-'} | 8 s |
 | Uma chamada à IA: mediana e p95 | ${seg(mediana(chamadasIa))} e ${seg(p95(chamadasIa))} | - |
 | Custo por conversa resolvida, ${ia.modelo} | ${dinheiro(total(ia.modelo))} | R$ 0,10 |
-| Custo estimado com ${precos.recomendado}, mesmos tokens | ${dinheiro(total(precos.recomendado))} | R$ 0,10 |
+| Custo estimado com ${PRECOS.recomendado}, mesmos tokens | ${dinheiro(total(PRECOS.recomendado))} | R$ 0,10 |
 
 | Caso | Título | Esperado | Obtido | Resultado | Tokens | Custo | Latência |
 |---|---|---|---|---|---|---|---|

@@ -4,6 +4,7 @@ import { after, before, test } from 'node:test'
 import type { FastifyInstance } from 'fastify'
 import { criarApp } from './app.ts'
 import { criarBancoDeTeste } from './db/banco-de-teste.ts'
+import { criarClienteErp } from './erp/cliente.ts'
 
 let banco: Awaited<ReturnType<typeof criarBancoDeTeste>>
 let app: FastifyInstance
@@ -11,7 +12,10 @@ before(async () => {
   banco = await criarBancoDeTeste()
   app = await criarApp({
     pool: banco.pool, chaveMestra: 'ab'.repeat(32),
-    erp: { buscarAssociado: async (cpf) => ({ id: 2, nome: 'Joana Ribeiro', cpf, data_nascimento: '1990-09-02', veiculos: [] }) },
+    erp: {
+      ...criarClienteErp('http://127.0.0.1:1'),
+      buscarAssociado: async (cpf) => ({ id: 2, nome: 'Joana Ribeiro', cpf, data_nascimento: '1990-09-02', veiculos: [] }),
+    },
   })
 })
 after(async () => { await app?.close(); await banco?.remover() })

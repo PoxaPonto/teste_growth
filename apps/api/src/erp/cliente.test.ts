@@ -48,3 +48,20 @@ test('demora nao e repetida', () => comErp([null, 200], async (url, chamadas) =>
 test('resposta fora do formato e erro', () => comErp([200], async (url) => {
   await assert.rejects(criarClienteErp(url, rapido).buscarAssociado('1'), ErroErp)
 }, { id: 'x' }))
+
+const PEDIDO = { associadoId: 2, boletos: [1], parcelas: 1, entrada: 5000 }
+test('acordo: um unico POST; 5xx, demora e resposta ilegivel sao incertos; 4xx e recusa', async () => {
+  for (const [status, situacao] of [[503, 'incerto'], [null, 'incerto'], [201, 'incerto'], [422, 'recusado']] as const) {
+    await comErp([status, 201], async (url, chamadas) => {
+      assert.equal((await criarClienteErp(url, rapido).criarAcordo(PEDIDO)).situacao, situacao, String(status))
+      assert.equal(chamadas(), 1)
+    })
+  }
+})
+
+test('valores viram centavos inteiros e PDF de outro endereco e recusado', () => comErp([200],
+  async (url) => {
+    const erp = criarClienteErp(url, rapido)
+    assert.equal((await erp.valorAtualizado(1))?.total, 19883)
+    await assert.rejects(erp.baixarPdf('http://169.254.169.254/x.pdf'), ErroErp)
+  }, { valor_original: 189.9, multa: 3.8, juros: 5.13, total: 198.83, calculado_em: 'x' }))

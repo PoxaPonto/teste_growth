@@ -88,10 +88,10 @@ Conta para o pior caso, com premissas minhas: 4 mil atendimentos por dia, pico d
 
 | Ponto | Hoje | O que acontece ao crescer |
 |---|---|---|
-| ERP | 3 s por valor atualizado, até 5 consultas juntas por associado | É o primeiro gargalo. Precisa de um limite global de chamadas, que ainda não existe |
+| ERP | 3 s por valor atualizado, até 5 consultas juntas por associado | É o primeiro gargalo. Cada processo faz no máximo 20 chamadas ao mesmo tempo, e as outras esperam até 10 s. Com mais processos, o limite precisa ser dividido entre eles |
 | Respostas do bot | 10 ao mesmo tempo por processo; com 5 s cada, cerca de 120 por minuto | Cabe no pico, com pouca folga. A fila no banco aceita mais processos |
 | Consulta periódica do chat | Uma requisição a cada 2 s por conversa aberta | Trocar por envio do servidor (SSE) |
-| Limite por IP | 300 requisições por minuto | Celulares podem dividir o mesmo IP, e cerca de 10 conversas juntas já o atingem. Precisa ser por sessão |
+| Limite de requisições | 300 por minuto em cada conversa e 3.000 por IP | Celulares que dividem o mesmo IP não atrapalham uns aos outros até cerca de 50 conversas abertas ao mesmo tempo |
 | Memória do processo | Limite de requisições e dívida adiantada | Não são compartilhados entre processos. O primeiro precisa ir para um lugar comum |
 | Comprovantes | Guardados no PostgreSQL | Mover para armazenamento de arquivos |
 | Provedor de IA | Limite de chamadas da conta | Contratar limite para o pico |
@@ -468,7 +468,8 @@ Melhoraria a distribuição dos atendimentos, adicionaria prioridades e permitir
 | Uso indevido de ferramentas | Lista fechada, com validação no backend |
 | Requisições repetidas | ID único por mensagem e por proposta |
 | Acesso ao painel | Login simples, com senhas separadas para atendente e administrador |
-| Tentativas excessivas | Bloqueio após 3 erros e limite de requisições |
+| Tentativas excessivas | Bloqueio após 3 erros e limite de requisições por conversa e por IP |
+| Dados pessoais guardados sem necessidade | Conversas apagadas após 90 dias e comprovantes após 30, prazos definidos por mim e configuráveis |
 | Roubo da chave da IA | Cifrada no banco com AES-256-GCM; a tela mostra só os 4 últimos caracteres |
 | CPF exposto na conversa | CPF e data escondidos antes de gravar, fora da IA e do log |
 | Envio da chave a outro servidor | Trocar o provedor ou a URL exige digitar a chave de novo, e redirecionamento é recusado |

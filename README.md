@@ -23,6 +23,7 @@ O `setup` gera o `.env`, sobe o banco e mostra as senhas do atendente e do admin
 | Chat do associado | http://127.0.0.1:5173 |
 | Painel do atendente | http://127.0.0.1:5173/atendente |
 | Configuração da IA | http://127.0.0.1:5173/admin |
+| Métricas | http://127.0.0.1:5173/admin/metricas |
 
 ## Como testar
 
@@ -31,6 +32,10 @@ Ao lado do chat há uma lista com 10 associados fictícios. Clique no CPF, na da
 - **Recomeçar os testes** apaga conversas, acordos e bloqueios. A configuração da IA fica como está.
 - Para esconder a lista, use `MODO_DEMONSTRACAO=false` no `.env` e reinicie.
 - Para simular o ERP lento ou fora do ar, veja o [simulador](apps/erp-sim/README.md).
+
+### Prazo dos dados
+
+Conversas sem mensagem há 90 dias e comprovantes com mais de 30 são apagados sozinhos. Para mudar, defina `GUARDAR_CONVERSAS_DIAS` e `GUARDAR_COMPROVANTES_DIAS` no `.env`.
 
 ### Provedores de IA
 

@@ -23,7 +23,7 @@ As datas são relativas ao dia do seed. `npm run seed` recria tudo.
 
 Por padrão, `valor-atualizado` leva 3 s, as demais rotas 200 ms, 2% falham (500 ou 503) e 2% levam 10 s.
 `GET` e `PUT /_simulador` leem e mudam esses valores. `acordo_grava_sem_responder` grava o acordo e derruba a conexão.
-`POST /_simulador/reiniciar` recria os dados.
+`POST /_simulador/reiniciar` recria os dados. `GET /_simulador/associados` lista os associados fictícios para a tela de teste.
 
 ## Onde a documentação não diz, o que foi assumido
 

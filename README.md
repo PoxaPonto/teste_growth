@@ -2,7 +2,7 @@
 
 Chatbot de cobrança e autoatendimento para associados, com passagem para atendente humano.
 
-Stack: React, Node.js + TypeScript e PostgreSQL. **Em desenvolvimento.**
+Stack: React, Node.js + TypeScript e PostgreSQL. PDF e dados são fictícios.
 
 ## Como rodar
 
@@ -24,7 +24,19 @@ O `setup` gera o `.env`, sobe o banco e mostra as senhas do atendente e do admin
 | Painel do atendente | http://127.0.0.1:5173/atendente |
 | Configuração da IA | http://127.0.0.1:5173/admin |
 
-Para testar o chat, use os [CPFs fictícios](apps/erp-sim/README.md#associados-fictícios).
+## Como testar
+
+Ao lado do chat há uma lista com 10 associados fictícios. Clique no CPF, na data ou na frase para preencher a mensagem. No celular, ela abre em **Dados para teste**.
+
+- **Recomeçar os testes** apaga conversas, acordos e bloqueios. A configuração da IA fica como está.
+- Para esconder a lista, use `MODO_DEMONSTRACAO=false` no `.env` e reinicie.
+- Para simular o ERP lento ou fora do ar, veja o [simulador](apps/erp-sim/README.md).
+
+### Provedores de IA
+
+OpenAI, Anthropic, Google Gemini, Groq, OpenRouter, Mistral e DeepSeek. **Outra API** aceita qualquer serviço público que use o formato Chat Completions da OpenAI com ferramentas. **Salvar e testar** faz uma chamada real e explica o erro, se houver.
+
+Só o Gemini foi testado com chave de verdade.
 
 ## Avaliar o agente
 
@@ -46,4 +58,5 @@ Usa a IA cadastrada na tela de configuração. Detalhes e último resultado em [
 ## Documentos
 
 - [DECISOES.md](DECISOES.md)
+- [EVALS.md](EVALS.md)
 - [CORTES.md](CORTES.md)

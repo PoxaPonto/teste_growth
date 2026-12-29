@@ -128,9 +128,13 @@ _A preencher._
 
 CPF + data de nascimento. Após 3 erros, a verificação é bloqueada por 15 minutos e a conversa vai para um atendente.
 
-- **Antes da verificação:** nenhum atendimento e nenhuma chamada à IA. A tela mostra só um aviso fixo sobre sinistro.
+- **No próprio chat:** o bot pede o CPF e depois a data, no campo de mensagem. Quem mandar os dois juntos também é atendido.
+- **Quem conduz é o código, não a IA:** antes da verificação não há chamada à IA. Um acidente relatado nessa hora recebe a orientação fixa do 0800.
+- **Pedido feito antes do CPF:** fica guardado e é respondido logo após a verificação.
+- **CPF e data:** aparecem escondidos na conversa (`***.***.***-00`) e nunca vão para a IA nem para o log. O CPF fica cifrado no servidor só enquanto falta a data.
+- **Erro de digitação:** CPF incompleto ou data impossível não gasta tentativa.
 - **Depois da verificação:** o bot chama o associado pelo nome e libera boletos e valores.
-- **Depois do bloqueio:** o atendente vê o CPF digitado e o aviso de que a pessoa **não foi verificada**, sem nenhum dado do ERP.
+- **Depois do bloqueio:** o atendente vê o CPF informado e o aviso de que a pessoa **não foi verificada**, sem nenhum dado do ERP.
 - **CPF inexistente ou data errada:** a resposta é a mesma, para ninguém descobrir quem é associado.
 
 ### Por quê
@@ -427,7 +431,7 @@ _A preencher._
 
 | Ataque ou abuso | Proteção |
 |---|---|
-| Injeção de prompt | A IA não tem ferramenta de baixa, isenção ou desconto |
+| Injeção de prompt | A IA não tem ferramenta de baixa, isenção ou desconto. Antes da verificação, a mensagem nem chega a ela |
 | Acesso a dados de outro associado | O associado vem da sessão, nunca da IA |
 | Comprovante falso | Consulta os pagamentos no ERP e não dá baixa |
 | Uso indevido de ferramentas | Lista fechada, com validação no backend |
@@ -435,7 +439,10 @@ _A preencher._
 | Acesso ao painel | Login simples, com senhas separadas para atendente e administrador |
 | Tentativas excessivas | Bloqueio após 3 erros e limite de requisições |
 | Roubo da chave da IA | Cifrada no banco com AES-256-GCM; a tela mostra só os 4 últimos caracteres |
-| Envio da chave a outro servidor | Lista fechada de provedores; trocar o provedor exige digitar a chave de novo |
+| CPF exposto na conversa | CPF e data escondidos antes de gravar, fora da IA e do log |
+| Envio da chave a outro servidor | Trocar o provedor ou a URL exige digitar a chave de novo, e redirecionamento é recusado |
+| URL de "Outra API" apontando para a rede interna | Só HTTPS e endereço público, conferido também no momento da conexão |
+| Dados de teste em produção | Só existem com `MODO_DEMONSTRACAO=true`. O padrão da API é desligado; o `setup` deste teste liga |
 
 ### Por quê
 

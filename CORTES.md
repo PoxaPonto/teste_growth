@@ -16,3 +16,19 @@ O que ficou de fora, em ordem de prioridade, e o risco de cada corte em produç�
 | 10 | Outros canais, como WhatsApp. O agente já não depende da tela | Só atende pela web |
 | 11 | Leitura automática de comprovante e áudio | Mais trabalho para os atendentes |
 | 12 | IA local (Ollama) e APIs fora do formato Chat Completions. A URL precisa ser pública e com HTTPS | Não dá para rodar com um modelo dentro da própria rede |
+| 13 | Encerrar sozinha uma conversa abandonada na fila | Ela ocupa a fila até alguém encerrar, ou até ser apagada após 90 dias sem mensagem |
+| 14 | Alertas automáticos, por e-mail ou mensagem, quando algo sai do limite | Alguém precisa abrir a tela de métricas para perceber |
+| 15 | Horário de atendimento | De madrugada, a pessoa espera na fila sem saber que não há ninguém |
+| 16 | Limites divididos entre vários processos. Hoje eles são contados na memória de cada um | Com mais de um processo, o total de chamadas ao ERP aumenta |
+| 17 | Atendente devolver a conversa ao bot ou enviar a 2ª via pelo painel | O atendente precisa usar o ERP para mandar o boleto |
+
+## Cortes que entraram depois
+
+Parte da lista acima foi feita no fim. O que mudou em cada um:
+
+| # | O que entrou | O que continua de fora |
+|---|---|---|
+| 4 | Teto de 20 chamadas ao ERP por processo e limite de requisições por conversa | Dividir os limites entre processos (nº 16) |
+| 5 | Tela de métricas, com aviso quando tempo ou custo passa do limite | Alertas automáticos (nº 14) |
+| 6 | Conversas apagadas após 90 dias e comprovantes após 30 | Validar esses prazos com a associação |
+| 8 | Som, contador e destaque de mensagem sem resposta | Horário de atendimento (nº 15) |

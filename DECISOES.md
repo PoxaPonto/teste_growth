@@ -33,10 +33,12 @@ Chatbot de cobrança e autoatendimento para associados.
 
 ### Opções consideradas
 
-1. _A preencher._
-2. _A preencher._
+1. Criar vários serviços separados (microsserviços), cada um responsável por uma parte do sistema.
+2. Criar um único backend, mas separado internamente em módulos com responsabilidades diferentes.
 
 ### Escolha
+
+Escolhi o monólito modular porque eu estou com pouco tempo e um sonho 🫂 de uma pessoa. Assim eu teria como manter o projeto organizado sem precisar lidar com vários serviços, deploys e configurações diferentes.
 
 Um único backend, dividido em módulos com responsabilidades separadas.
 
@@ -98,15 +100,15 @@ Os 120 mil associados pesam pouco no nosso banco: as buscas são por associado e
 
 ### Por quê
 
-_A preencher._
+É mais simples de desenvolver, testar e manter dentro do prazo do chefinho.
 
 ### O que perco com essa escolha
 
-_A preencher._
+Não consigo escalar cada módulo de forma independente.
 
 ### O que faria com mais tempo
 
-_A preencher._
+Melhoraria o processamento de mensagens e adicionaria filas para lidar melhor com os picos de acesso. Se algum módulo realmente precisasse de escala independente, poderia separá-lo futuramente.
 
 ---
 
@@ -121,10 +123,15 @@ _A preencher._
 
 ### Opções consideradas
 
-1. _A preencher._
-2. _A preencher._
+1. Usar uma ideia parecida com o Steam Guard, onde o associado recebe uma solicitação no próprio aplicativo e precisa aprovar o acesso. Além de diminuir os gastos com SMS, facilita a confirmação de identidade, evita depender das operadoras e incentiva mais pessoas a baixarem e usarem o aplicativo com notificação. Também abre espaço para oferecer promoções, descontos e benefícios exclusivos para quem utiliza o app.
+2. Autenticação por SMS
+   Enviar um código temporário para o telefone cadastrado do associado depois que ele informar o CPF. É uma opção já conhecida e utilizada no mercado, fácil de implementar e que não exige instalar outro aplicativo. Por outro lado, gera custos a cada envio e depende da disponibilidade das operadoras.
 
 ### Escolha
+
+Para manter o acesso simples e caber dentro do prazo eu escolhi pedir CPF e data de nascimento, com bloqueio após três tentativas incorretas.
+
+Antes da verificação, o sistema não libera informações pessoais nem financeiras e também não chama a IA.
 
 CPF + data de nascimento. Após 3 erros, a verificação é bloqueada por 15 minutos e a conversa vai para um atendente.
 
@@ -139,15 +146,15 @@ CPF + data de nascimento. Após 3 erros, a verificação é bloqueada por 15 min
 
 ### Por quê
 
-_A preencher._
+É uma solução mais simples de implementar dentro do prazo e não precisar fazer um simulador sms.
 
 ### O que perco com essa escolha
 
-_A preencher._
+A data de nascimento não chegar a ser um fator de autenticação eficaz quanto um código enviado para um dispositivo já vinculado ao associado ou um app mobile.
 
 ### O que faria com mais tempo
 
-_A preencher._
+Implementaria a autenticação pelo aplicativo, seguindo a ideia do Steam Guard assim gerando um futuro corte de gastos, ou por SMS como alternativa para quem não utiliza o app. Também adicionaria um sistema de auditoria para registrar as datas e os códigos utilizados, facilitando a investigação caso aconteça algum problema no futuro.
 
 ---
 
@@ -161,10 +168,12 @@ _A preencher._
 
 ### Opções consideradas
 
-1. _A preencher._
-2. _A preencher._
+1. Deixar a IA controlar as regras, interpretar os pedidos e executar as operações 😈...
+2. Usar a IA para entender as mensagens e deixar o backend responsável pelas regras e operações 😇.
 
 ### Escolha
+
+A IA fica responsável por entender o que o associado quer, identificar intenções e conduzir a conversa. Já o backend cuida das validações, cálculos, permissões e operações financeiras.
 
 A IA entende a mensagem; o backend decide se pode ser feito e executa.
 
@@ -173,15 +182,15 @@ A IA entende a mensagem; o backend decide se pode ser feito e executa.
 
 ### Por quê
 
-_A preencher._
+A IA pode interpretar algo errado ou inventar informações ou coisa pior.
 
 ### O que perco com essa escolha
 
-_A preencher._
+Algumas respostas ficam menos flexíveis, pois a IA depende das informações e ferramentas disponibilizadas pelo backend.
 
 ### O que faria com mais tempo
 
-_A preencher._
+Melhoraria a comunicação entre a IA e as ferramentas, adicionando mais validações e testes para evitar interpretações incorretas.
 
 ---
 
@@ -196,8 +205,8 @@ _A preencher._
 
 ### Opções consideradas
 
-1. _A preencher._
-2. _A preencher._
+1. Encaminhar todas as solicitações para um atendente, sem automação das operações.
+2. Separar as operações, permitindo automação apenas quando houver segurança e confirmação.
 
 ### Escolha
 
@@ -205,21 +214,21 @@ _A preencher._
 |---|---|
 | Consultar dívida e pagamentos | Automática, após a verificação |
 | Emitir 2ª via | Automática, após a verificação |
-| Criar acordo | Só com confirmação explícita do associado |
+| Criar acordo | Somente após confirmação do associado. O bot consulta a dívida, calcula e apresenta as condições do parcelamento e, após a confirmação do associado, envia a solicitação para criar o acordo no ERP |
 | Acordo com mais de 90 dias de atraso | Só com atendente |
 | Dar baixa em boleto | Não existe no agente |
 
 ### Por quê
 
-_A preencher._
+Cada chamada para criar um acordo pode gerar um novo registro no ERP, e não existe garantia de cancelamento. Além disso, um comprovante em imagem não garante que o pagamento aconteceu.
 
 ### O que perco com essa escolha
 
-_A preencher._
+Algumas solicitações precisarão de atendimento humano, reduzindo o nível de automação.
 
 ### O que faria com mais tempo
 
-_A preencher._
+Criaria uma integração específica com o setor financeiro para permitir uma análise segura dos pagamentos e das baixas.
 
 ---
 
@@ -237,10 +246,14 @@ A base é pequena, mas os documentos se contradizem:
 
 ### Opções consideradas
 
-1. _A preencher._
-2. _A preencher._
+1. Colocar todas as regras e documentos no contexto da IA e deixar que ela interprete😳.
+2. Manter as regras importantes no backend e utilizar a IA apenas para consultar informações públicas e conduzir a conversa.
 
 ### Escolha
+
+Decidi utilizar somente a política de parcelamento de 2026, que permite até 4 vezes por ser a mais recente, com entrada mínima de 30% e parcela mínima de R$ 100.
+
+O FAQ que ainda informa 6 vezes sem entrada não será utilizado. O comunicado interno sobre descontos também ficará fora do contexto da IA. Os valores de dívida e encargos sempre virão do ERP.
 
 Mistura de regras em código e textos públicos no prompt.
 
@@ -251,15 +264,15 @@ Mistura de regras em código e textos públicos no prompt.
 
 ### Por quê
 
-_A preencher._
+Existem documentos desatualizados e informações internas que não podem ser divulgadas. Precisamos evitar que a IA escolha uma regra errada.
 
 ### O que perco com essa escolha
 
-_A preencher._
+Algumas informações não ficam disponíveis para respostas automáticas, e mudanças nas regras exigem atualização do código.
 
 ### O que faria com mais tempo
 
-_A preencher._
+Criaria um painel para administrar as regras de negócio, com histórico de alterações e controle de versões.
 
 ---
 
@@ -274,8 +287,8 @@ _A preencher._
 
 ### Opções consideradas
 
-1. _A preencher._
-2. _A preencher._
+1. Utilizar um modelo mais avançado, priorizando a qualidade das respostas.
+2. Utilizar um modelo mais econômico, buscando equilibrar qualidade, velocidade e custo.
 
 ### Escolha
 
@@ -292,15 +305,15 @@ Para reduzir a latência, a dívida é consultada logo após a verificação, s�
 
 ### Por quê
 
-_A preencher._
+O teste estabelece um limite de R$ 0,10 por conversa resolvida e p95 de até 8 segundos.
 
 ### O que perco com essa escolha
 
-_A preencher._
+Ainda não tenho uma definição de qual modelo oferece o melhor equilíbrio para produção.
 
 ### O que faria com mais tempo
 
-_A preencher._
+Compararia modelos da OpenAI e Anthropic com os mesmos cenários de teste e escolheria o que apresentar melhor resultado dentro dos limites.
 
 ---
 
@@ -314,10 +327,14 @@ _A preencher._
 
 ### Opções consideradas
 
-1. _A preencher._
-2. _A preencher._
+1. Testar manualmente algumas conversas e verificar se as respostas parecem corretas.
+2. Criar testes automatizados com diferentes situações, incluindo tentativas de fraude e mensagens mal-intencionadas.
 
 ### Escolha
+
+Criei a proposta de utilizar o comando `npm run eval` para executar pelo menos 30 cenários, sendo um terço deles casos adversariais ou de borda.
+
+Os testes devem medir acertos, erros, tokens utilizados, custo e tempo de resposta.
 
 O comando `npm run eval` mede resultado, tokens, custo e latência. Critério para produção:
 
@@ -329,15 +346,15 @@ O comando `npm run eval` mede resultado, tokens, custo e latência. Critério pa
 
 ### Por quê
 
-_A preencher._
+Uma resposta pode parecer correta em um teste manual, mas falhar em outras situações. Os testes automatizados ajudam a encontrar esses problemas.
 
 ### O que perco com essa escolha
 
-_A preencher._
+Criar e manter os testes exige tempo que não tive no momento, principalmente quando as regras mudam.
 
 ### O que faria com mais tempo
 
-_A preencher._
+Aumentaria a quantidade de cenários e executaria os testes automaticamente a cada alteração no projeto.
 
 ---
 
@@ -352,8 +369,8 @@ _A preencher._
 
 ### Opções consideradas
 
-1. _A preencher._
-2. _A preencher._
+1. Repetir automaticamente as requisições quando o ERP não responder.
+2. Controlar as tentativas, evitar duplicidade e encaminhar operações incertas para um atendente.
 
 ### Escolha
 
@@ -367,15 +384,15 @@ _A preencher._
 
 ### Por quê
 
-_A preencher._
+O ERP pode concluir uma operação e não retornar a resposta. Se tentarmos novamente, podemos criar dois acordos para a mesma pessoa.
 
 ### O que perco com essa escolha
 
-_A preencher._
+Algumas operações podem precisar de análise humana, mesmo quando o ERP já concluiu a solicitação.
 
 ### O que faria com mais tempo
 
-_A preencher._
+Implementaria uma fila de processamento e negociaria com o ERP um mecanismo de idempotência ou um timeout e consulta de acordos.
 
 ---
 
@@ -389,8 +406,8 @@ _A preencher._
 
 ### Opções consideradas
 
-1. _A preencher._
-2. _A preencher._
+1. Manter o bot responsável apenas pela 2° via de boleto e parcelamento.
+2. Permitir que o bot reconheça seus limites e fazer um meio termo entre resolver e passa pro atendente ja com o problema.
 
 ### Escolha
 
@@ -402,15 +419,15 @@ O associado sempre recebe retorno, mas o bot nunca inventa: diz que não consegu
 
 ### Por quê
 
-_A preencher._
+Não adianta o bot responder qualquer coisa só para não deixar o associado esperando. A minha ideia inicial foi oferecer uma boa experiência com o sistema, passando informações corretas sem colocar os dados em risco.
 
 ### O que perco com essa escolha
 
-_A preencher._
+Algumas conversas deixam de ser resolvidas automaticamente e passam a depender da equipe de atendimento.
 
 ### O que faria com mais tempo
 
-_A preencher._
+Melhoraria a distribuição dos atendimentos, adicionaria prioridades e permitiria que o atendente assumisse ou devolvesse uma conversa ao bot.
 
 ---
 
@@ -424,8 +441,8 @@ _A preencher._
 
 ### Opções consideradas
 
-1. _A preencher._
-2. _A preencher._
+1. Confiar nas instruções da IA e validar apenas o que chega pela interface.
+2. Controlar permissões e operações diretamente no backend, independentemente do que a IA ou o usuário solicitar e fazer toda uma revisao do que o front revela no console do navegador.
 
 ### Escolha
 
@@ -446,12 +463,12 @@ _A preencher._
 
 ### Por quê
 
-_A preencher._
+Hoje qualquer pessoa com vontade e uma conta do claude consegue achar falhas de segurança e temos que fazer o maximo pra difcultar isso e proteger nossos clientes e nossas aplicações.
 
 ### O que perco com essa escolha
 
-_A preencher._
+Algumas operações ficam mais restritas e exigem validações adicionais, aumentando um pouco a complexidade do desenvolvimento.
 
 ### O que faria com mais tempo
 
-_A preencher._
+Implementaria uma autenticação mais forte para os funcionários, auditoria das operações, monitoramento de tentativas suspeitas e um controle mais completo de permissões. Também adicionaria proteções contra ataques DDoS, robôs fazendo requisições em massa, tentativas de acesso indevido e outras ações que possam sobrecarregar ou tirar o sistema do ar. Se possível, implementaria um CAPTCHA para dificultar o acesso automatizado de robôs.

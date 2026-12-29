@@ -49,6 +49,7 @@ test('dados certos liberam o bot e cumprimentam pelo nome', async () => {
   const c = await conversa(id)
   assert.equal(c.modo, 'bot')
   assert.equal(c.associado_id, 2)
+  assert.equal(c.erros_identidade, 0)
   const { rows } = await banco.pool.query('SELECT texto FROM atendimento.mensagens WHERE conversa_id = $1', [id])
   assert.match(rows[0].texto, /^Olá, Joana!/)
 })

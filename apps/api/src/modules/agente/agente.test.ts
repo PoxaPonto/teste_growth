@@ -30,7 +30,7 @@ test('validador: so diz que esta pago ou sem divida quando a consulta provou', (
     'Está tudo em dia.', 'O pagamento da sua moto foi confirmado.', 'Nada pendente por aqui']) {
     assert.ok(afirmacoesSemProva(ruim, nada).length, ruim)
   }
-  for (const ok of ['A cobertura volta 24 horas após a confirmação do pagamento.', 'Seu pagamento ainda não foi confirmado.', 'Não localizei boletos para a placa ABC1D23.',
+  for (const ok of ['A cobertura volta 24 horas após a confirmação do pagamento.', 'Seu pagamento ainda não foi confirmado.', 'Não localizei boletos para a placa ABC1D23.', 'Não encontrei nenhum boleto em aberto para a placa ABC1D23.',
     'O boleto sai da lista quando o pagamento é confirmado.', 'Não há mensalidade vencida para parcelar.', 'A dívida não está quitada.', 'Você tem 3 boletos em aberto.']) {
     assert.deepEqual(afirmacoesSemProva(ok, nada), [], ok)
   }
@@ -72,7 +72,7 @@ async function rodar(passos: Passo[], executar: ExecutarFerramenta, texto = 'qua
   const agente = criarAgente({
     pool: banco.pool, executar, criarModelo: () => modelo, obterConfig: async () => ({ provedor: 'gemini', modelo: 'm', chave: 'k' }),
   })
-  const m = { id: 1, autor: 'associado' as const, texto, anexo: null, estado_acordo: null, criada_em: new Date() }
+  const m = { id: 1, autor: 'associado' as const, texto, anexo: null, estado_acordo: null, identificacao: false, criada_em: new Date() }
   const contexto: Contexto = {
     conversaId: id, associadoId: 2, veiculos: [], historico: [m], pendentes: [m], sinal: new AbortController().signal, avisar: async () => {},
   }

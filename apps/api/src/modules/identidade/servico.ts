@@ -8,7 +8,7 @@ export const MAXIMO_ERROS = 3
 const JANELA_BLOQUEIO = '15 minutes'
 
 export type ResultadoIdentidade =
-  | { resultado: 'verificado'; nome: string }
+  | { resultado: 'verificado'; nome: string; associadoId: number }
   | { resultado: 'nao_confere'; tentativas_restantes: number }
   | { resultado: 'bloqueado' }
   | { resultado: 'indisponivel' }
@@ -21,7 +21,7 @@ export interface Tentativa {
   nascimento: string
 }
 
-interface Estado { modo: Modo; associado_nome: string | null; erros_identidade: number }
+interface Estado { modo: Modo; associado_id: number | null; associado_nome: string | null; erros_identidade: number }
 
 export function criarServicoIdentidade(pool: pg.Pool, erp: Pick<ClienteErp, 'buscarAssociado'>, chaveMestra: string) {
   const chaveCpf = Buffer.from(hkdfSync('sha256', Buffer.from(chaveMestra, 'hex'), '', 'cpf', 32))
@@ -31,12 +31,12 @@ export function criarServicoIdentidade(pool: pg.Pool, erp: Pick<ClienteErp, 'bus
 
   const travarConversa = async (tx: pg.PoolClient, id: string) =>
     (await tx.query<Estado>(
-      'SELECT modo, associado_nome, erros_identidade FROM atendimento.conversas WHERE id = $1 FOR UPDATE', [id])).rows[0]!
+      'SELECT modo, associado_id, associado_nome, erros_identidade FROM atendimento.conversas WHERE id = $1 FOR UPDATE', [id])).rows[0]!
 
   /** Se a conversa ja saiu da identificacao, o estado atual e a resposta. */
   const respostaPorEstado = (c: Estado): ResultadoIdentidade | null =>
     c.modo === 'identificacao' ? null
-      : c.modo === 'bot' ? { resultado: 'verificado', nome: c.associado_nome! }
+      : c.modo === 'bot' ? { resultado: 'verificado', nome: c.associado_nome!, associadoId: c.associado_id! }
         : { resultado: 'bloqueado' }
 
   const guardar = (tx: pg.PoolClient, t: Tentativa, r: ResultadoIdentidade) => tx.query(
@@ -89,11 +89,15 @@ export function criarServicoIdentidade(pool: pg.Pool, erp: Pick<ClienteErp, 'bus
       await tx.query('DELETE FROM atendimento.erros_cpf WHERE cpf_hash = $1', [hashCpf(t.cpf)])
       await tx.query(
         `UPDATE atendimento.conversas SET modo = 'bot', associado_id = $2, associado_nome = $3, veiculos = $4,
-           verificada_em = now(), ultima_atividade = now(),
+           verificada_em = now(), ultima_atividade = now(), cpf_informado = NULL, verificando_desde = NULL,
            erros_identidade = greatest(0, erros_identidade - 1) WHERE id = $1`, [t.conversaId, associado.id, associado.nome, JSON.stringify(associado.veiculos)])
       const primeiroNome = associado.nome.split(' ')[0]
-      await publicar(tx, t.conversaId, 'bot', `Olá, ${primeiroNome}! Seus dados foram confirmados. Como posso ajudar?`)
-      const r = { resultado: 'verificado', nome: associado.nome } as const
+      const { rowCount: temPedido } = await tx.query(
+        `UPDATE atendimento.conversas SET pendente_desde = now(), processar_em = now()
+         WHERE id = $1 AND EXISTS (SELECT 1 FROM atendimento.mensagens WHERE conversa_id = $1 AND processada_em IS NULL)`, [t.conversaId])
+      await publicar(tx, t.conversaId, 'bot',
+        `Olá, ${primeiroNome}! Seus dados foram confirmados. ${temPedido ? 'Já vou ver o seu pedido.' : 'Como posso ajudar?'}`)
+      const r = { resultado: 'verificado', nome: associado.nome, associadoId: associado.id } as const
       await guardar(tx, t, r)
       return r
     }
@@ -137,3 +141,4 @@ export function criarServicoIdentidade(pool: pg.Pool, erp: Pick<ClienteErp, 'bus
     },
   }
 }
+export type ServicoIdentidade = ReturnType<typeof criarServicoIdentidade>

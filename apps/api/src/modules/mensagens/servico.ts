@@ -3,7 +3,11 @@ import { emTransacao } from '../../db/transacao.ts'
 import type { Anexo, Autor, Modo } from '../conversas/repositorio.ts'
 import { ehSaudacao, ESPERA } from './agrupamento.ts'
 
-const MAXIMO_POR_MINUTO = 20
+export const MAXIMO_POR_MINUTO = 20
+
+export const mensagensNoUltimoMinuto = async (tx: pg.PoolClient, conversaId: string) => (await tx.query<{ n: number }>(
+  `SELECT count(*)::int AS n FROM atendimento.mensagens
+   WHERE conversa_id = $1 AND autor = 'associado' AND criada_em > now() - interval '1 minute'`, [conversaId])).rows[0]!.n
 
 export type ResultadoEnvio =
   | { ok: true; id: number; repetida: boolean }
@@ -26,10 +30,7 @@ export function receberMensagem(
     const modo = conversa!.modo
     if (modo === 'identificacao') return { ok: false, motivo: 'identificacao_necessaria' }
     if (modo === 'encerrada') return { ok: false, motivo: 'encerrada' }
-    const { rows: [recentes] } = await tx.query<{ n: number }>(
-      `SELECT count(*)::int AS n FROM atendimento.mensagens
-       WHERE conversa_id = $1 AND autor = 'associado' AND criada_em > now() - interval '1 minute'`, [conversaId])
-    if (recentes!.n >= MAXIMO_POR_MINUTO) return { ok: false, motivo: 'muitas_mensagens' }
+    if (await mensagensNoUltimoMinuto(tx, conversaId) >= MAXIMO_POR_MINUTO) return { ok: false, motivo: 'muitas_mensagens' }
 
     const comBot = modo === 'bot'
     const anexo = gravarAnexo ? await gravarAnexo(tx) : null
@@ -56,12 +57,14 @@ export interface Mensagem {
   anexo: Anexo | null
   /** Estado atual da proposta, quando o anexo e uma. */
   estado_acordo: string | null
+  /** Pedido de CPF e data e as respostas. Fica fora do que a IA recebe. */
+  identificacao: boolean
   criada_em: Date
 }
 
 export async function listarMensagens(db: pg.Pool | pg.PoolClient, conversaId: string, depoisDe = 0) {
   const { rows } = await db.query<Mensagem>(
-    `SELECT m.id, m.autor, m.texto, m.anexo, a.estado AS estado_acordo, m.criada_em
+    `SELECT m.id, m.autor, m.texto, m.anexo, a.estado AS estado_acordo, m.identificacao, m.criada_em
      FROM atendimento.mensagens m
      LEFT JOIN atendimento.acordos a ON a.id = (m.anexo->>'acordo_id')::uuid
      WHERE m.conversa_id = $1 AND m.id > $2 ORDER BY m.id`, [conversaId, depoisDe])

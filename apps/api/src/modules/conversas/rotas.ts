@@ -2,8 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type pg from 'pg'
 import { z } from 'zod'
 import { enviarComprovante, receberComprovante, TAMANHO_MAXIMO } from '../comprovantes/servico.ts'
-import { cpfValido, limparCpf } from '../identidade/cpf.ts'
-import type { criarServicoIdentidade } from '../identidade/servico.ts'
+import type { criarIdentificacaoNoChat } from '../identidade/conversa.ts'
 import type { ServicoAcordos } from '../acordos/servico.ts'
 import type { ServicoCobranca } from '../cobranca/servico.ts'
 import { ErroErp } from '../../erp/cliente.ts'
@@ -14,13 +13,13 @@ const COOKIE = 'sessao_associado'
 
 interface Dependencias {
   pool: pg.Pool
-  identidade: ReturnType<typeof criarServicoIdentidade>
+  identificacao: ReturnType<typeof criarIdentificacaoNoChat>
   cobranca: ServicoCobranca
   acordos: ServicoAcordos
 }
 
 /** Canal web do associado. A conversa vem sempre do cookie, nunca de um ID na requisicao. */
-export function rotasDoAssociado(app: FastifyInstance, { pool, identidade, cobranca, acordos }: Dependencias) {
+export function rotasDoAssociado(app: FastifyInstance, { pool, identificacao, cobranca, acordos }: Dependencias) {
   const exigirConversa = async (req: FastifyRequest, resposta: FastifyReply): Promise<Conversa | null> => {
     const token = req.cookies[COOKIE]
     const conversa = token ? await buscarPorToken(pool, token) : null
@@ -34,6 +33,7 @@ export function rotasDoAssociado(app: FastifyInstance, { pool, identidade, cobra
     const atual = token ? await buscarPorToken(pool, token) : null
     if (atual && atual.modo !== 'encerrada') return { modo: atual.modo }
     const nova = await criarConversa(pool)
+    await identificacao.iniciar(nova.id)
     resposta.setCookie(COOKIE, nova.token, { path: '/api', httpOnly: true, sameSite: 'strict', secure: 'auto' })
     return resposta.code(201).send({ modo: 'identificacao' })
   })
@@ -47,31 +47,18 @@ export function rotasDoAssociado(app: FastifyInstance, { pool, identidade, cobra
       nome: conversa.associado_nome,
       digitando: conversa.digitando,
       posicao: conversa.posicao,
+      falta: conversa.falta,
       mensagens: await listarMensagens(pool, conversa.id, depois),
     }
   })
 
-  // `id` nasce no cliente e se repete no reenvio, para o erro nao contar duas vezes.
-  app.post('/api/conversa/identificacao', limite(60), async (req, resposta) => {
-    const corpo = z.object({ id: z.uuid(), cpf: z.string().max(20), nascimento: z.iso.date() }).parse(req.body)
-    const conversa = await exigirConversa(req, resposta)
-    if (!conversa) return resposta
-    const cpf = limparCpf(corpo.cpf)
-    // Erro de digitacao: nao consulta o ERP nem gasta tentativa.
-    if (!cpfValido(cpf)) return resposta.code(422).send({ erro: 'cpf_invalido' })
-    const r = await identidade.verificar({ conversaId: conversa.id, tentativaId: corpo.id, cpf, nascimento: corpo.nascimento })
-    if (r.resultado === 'verificado') {
-      const id = (await buscarPorToken(pool, req.cookies[COOKIE]!))?.associado_id
-      if (id) cobranca.prepararDivida(id)
-    }
-    return resposta.code(r.resultado === 'indisponivel' ? 503 : 200).send(r)
-  })
-
+  // `id` nasce no cliente e se repete no reenvio, para nada contar duas vezes.
   app.post('/api/conversa/mensagens', limite(120), async (req, resposta) => {
     const { id, texto } = z.object({ id: z.uuid(), texto: z.string().trim().min(1).max(1000) }).parse(req.body)
     const conversa = await exigirConversa(req, resposta)
     if (!conversa) return resposta
-    const r = await receberMensagem(pool, conversa.id, id, texto)
+    // Antes da verificacao, quem responde e o codigo, que so pede CPF e data de nascimento.
+    const r = (await identificacao.receber(conversa.id, id, texto)) ?? await receberMensagem(pool, conversa.id, id, texto)
     if (r.ok) return resposta.code(202).send({ id: r.id })
     return resposta.code(r.motivo === 'muitas_mensagens' ? 429 : 409).send({ erro: r.motivo })
   })

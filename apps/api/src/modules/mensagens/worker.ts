@@ -7,7 +7,7 @@ export interface Contexto {
   conversaId: string
   associadoId: number
   veiculos: { placa: string; modelo: string }[]
-  /** Conversa inteira ate aqui, com as pendentes no fim. */
+  /** Conversa ate aqui, sem a identificacao e com as pendentes no fim. */
   historico: Mensagem[]
   pendentes: Mensagem[]
   /** Dispara quando o tempo do turno acaba. */
@@ -87,11 +87,13 @@ export function criarWorker(pool: pg.Pool, opcoes: Opcoes) {
 
   async function responderTurno(turno: Turno, sinal: AbortSignal) {
     for (const podeRefazer of [true, false]) {
-      const historico = await listarMensagens(pool, turno.id)
+      const todas = (await listarMensagens(pool, turno.id)).filter((m) => !m.identificacao)
       const { rows } = await pool.query<{ id: number }>(
         'SELECT id FROM atendimento.mensagens WHERE conversa_id = $1 AND processada_em IS NULL', [turno.id])
       const ids = new Set(rows.map((r) => r.id))
-      const pendentes = historico.filter((m) => ids.has(m.id))
+      const pendentes = todas.filter((m) => ids.has(m.id))
+      // Um pedido feito antes da verificacao vem depois da saudacao.
+      const historico = [...todas.filter((m) => !ids.has(m.id)), ...pendentes]
       const resposta: Resposta = pendentes.length
         ? await responder({
           conversaId: turno.id, associadoId: turno.associado_id, veiculos: turno.veiculos, historico, pendentes, sinal,

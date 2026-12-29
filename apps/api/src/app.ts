@@ -12,6 +12,7 @@ import { criarServicoCobranca } from './modules/cobranca/servico.ts'
 import { rotasDeConfiguracao } from './modules/configuracao/rotas.ts'
 import { criarServicoConfiguracao } from './modules/configuracao/servico.ts'
 import { rotasDoAssociado } from './modules/conversas/rotas.ts'
+import { criarIdentificacaoNoChat } from './modules/identidade/conversa.ts'
 import { criarServicoIdentidade } from './modules/identidade/servico.ts'
 import { criarSessaoPainel, type Papel } from './modules/painel/sessao.ts'
 
@@ -24,14 +25,16 @@ interface Dependencias {
 }
 
 /** Servicos compartilhados pela API, pelo agente e pelos evals. */
-export function criarServicos({ pool, erp, chaveMestra }: Pick<Dependencias, 'pool' | 'erp' | 'chaveMestra'>) {
+export function criarServicos({ pool, erp, chaveMestra, aoFalhar }: Pick<Dependencias, 'pool' | 'erp' | 'chaveMestra'> & { aoFalhar?: (erro: unknown) => void }) {
   const cobranca = criarServicoCobranca(pool, erp)
   const acordos = criarServicoAcordos(pool, erp, cobranca)
   return {
     cobranca,
     acordos,
     executarFerramenta: criarFerramentas(cobranca, acordos),
-    identidade: criarServicoIdentidade(pool, erp, chaveMestra),
+    // Confirmou quem e: ja adianta a consulta da divida.
+    identificacao: criarIdentificacaoNoChat(
+      pool, criarServicoIdentidade(pool, erp, chaveMestra), chaveMestra, cobranca.prepararDivida, aoFalhar),
     configuracao: criarServicoConfiguracao(pool, chaveMestra),
   }
 }

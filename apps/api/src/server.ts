@@ -6,7 +6,10 @@ import { criarAgente } from './modules/agente/agente.ts'
 import { criarModelo } from './modules/agente/modelo.ts'
 import { criarWorker } from './modules/mensagens/worker.ts'
 
-const servicos = criarServicos({ pool, erp: criarClienteErp(config.ERP_URL), chaveMestra: config.MASTER_KEY })
+const servicos = criarServicos({
+  pool, erp: criarClienteErp(config.ERP_URL), chaveMestra: config.MASTER_KEY,
+  aoFalhar: (erro) => app.log.error({ err: erro }, 'falha ao confirmar identidade'),
+})
 const app = await criarApp({
   pool, servicos, logger: true,
   senhas: { atendente: config.ATENDENTE_SENHA, admin: config.ADMIN_SENHA },
@@ -22,6 +25,7 @@ async function recuperarAcordos() {
 }
 await recuperarAcordos()
 setInterval(recuperarAcordos, 30_000).unref()
+setInterval(() => servicos.identificacao.limparAbandonados().catch((erro) => app.log.error({ err: erro }, 'falha ao limpar CPFs')), 60_000).unref()
 
 const worker = criarWorker(pool, {
   responder: criarAgente({

@@ -45,7 +45,8 @@ export function afirmacoesSemProva(texto: string, provas: ReadonlySet<Situacao>)
   const soltas: string[] = []
   for (const frase of texto.split(/[.!?\n]+/)) {
     const afirma = !NAO_AFIRMA.test(frase)
-    if ((SEM_DEBITO.test(frase) || (afirma && QUITADO.test(frase))) && !provas.has('sem_aberto')) soltas.push('sem debito')
+    // "Nao achei boleto em aberto para a placa X" fala da busca, nao da divida.
+    if (((SEM_DEBITO.test(frase) && !/placa/i.test(frase)) || (afirma && QUITADO.test(frase))) && !provas.has('sem_aberto')) soltas.push('sem debito')
     if (afirma && EM_DIA.test(frase) && !provas.has('sem_aberto') && !provas.has('sem_vencido')) soltas.push('em dia')
     if (afirma && PAGO.test(frase) && !provas.has('pagamentos_consultados')) soltas.push('pago')
   }

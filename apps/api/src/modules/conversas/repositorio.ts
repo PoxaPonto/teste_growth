@@ -18,6 +18,8 @@ export interface Conversa {
   digitando: boolean
   /** Lugar na fila, a partir de 1. */
   posicao: number | null
+  /** O que falta para confirmar a identidade. */
+  falta: 'cpf' | 'nascimento' | null
 }
 
 /** Cartao mostrado no chat. Valores em centavos. */
@@ -42,7 +44,9 @@ export async function criarConversa(db: Banco, canal = 'web') {
 export async function buscarPorToken(db: Banco, token: string): Promise<Conversa | null> {
   const { rows } = await db.query<Conversa>(
     `SELECT id, modo, associado_id, associado_nome,
-       modo = 'bot' AND processar_em IS NOT NULL AS digitando,
+       (modo = 'bot' AND processar_em IS NOT NULL)
+         OR (modo = 'identificacao' AND coalesce(verificando_desde > now() - interval '30 seconds', false)) AS digitando,
+       CASE WHEN modo = 'identificacao' THEN CASE WHEN cpf_informado IS NULL THEN 'cpf' ELSE 'nascimento' END END AS falta,
        CASE WHEN modo = 'fila' THEN (
          SELECT count(*)::int FROM atendimento.conversas f
          WHERE f.modo = 'fila' AND f.na_fila_desde <= c.na_fila_desde) END AS posicao
@@ -52,10 +56,10 @@ export async function buscarPorToken(db: Banco, token: string): Promise<Conversa
   return rows[0] ?? null
 }
 
-export async function publicar(db: Banco, conversaId: string, autor: Autor, texto: string, anexo?: Anexo) {
+export async function publicar(db: Banco, conversaId: string, autor: Autor, texto: string, anexo?: Anexo, identificacao = false) {
   await db.query(
-    'INSERT INTO atendimento.mensagens (conversa_id, autor, texto, anexo, processada_em) VALUES ($1, $2, $3, $4, now())',
-    [conversaId, autor, texto, anexo ? JSON.stringify(anexo) : null])
+    'INSERT INTO atendimento.mensagens (conversa_id, autor, texto, anexo, identificacao, processada_em) VALUES ($1, $2, $3, $4, $5, now())',
+    [conversaId, autor, texto, anexo ? JSON.stringify(anexo) : null, identificacao])
 }
 
 const AVISO_FILA: Record<MotivoFila, string> = {
@@ -79,7 +83,7 @@ const AVISO_FILA: Record<MotivoFila, string> = {
 export async function transferirParaHumano(tx: pg.PoolClient, conversaId: string, motivo: MotivoFila, cpfNaoVerificado?: string) {
   const { rowCount } = await tx.query(
     `UPDATE atendimento.conversas SET modo = 'fila', motivo_fila = $2, na_fila_desde = now(),
-       cpf_nao_verificado = $3, pendente_desde = NULL, processar_em = NULL, lease_token = NULL, lease_ate = NULL
+       cpf_nao_verificado = $3, cpf_informado = NULL, verificando_desde = NULL, pendente_desde = NULL, processar_em = NULL, lease_token = NULL, lease_ate = NULL
      WHERE id = $1 AND modo IN ('identificacao', 'bot')`, [conversaId, motivo, cpfNaoVerificado ?? null])
   if (!rowCount) return false
   await tx.query('UPDATE atendimento.mensagens SET processada_em = now() WHERE conversa_id = $1 AND processada_em IS NULL', [conversaId])
@@ -90,7 +94,7 @@ export async function transferirParaHumano(tx: pg.PoolClient, conversaId: string
 export function encerrarConversa(pool: pg.Pool, conversaId: string, aviso: string) {
   return emTransacao(pool, async (tx) => {
     const { rowCount } = await tx.query(
-      `UPDATE atendimento.conversas SET modo = 'encerrada', ultima_atividade = now(),
+      `UPDATE atendimento.conversas SET modo = 'encerrada', ultima_atividade = now(), cpf_informado = NULL, verificando_desde = NULL,
          pendente_desde = NULL, processar_em = NULL, lease_token = NULL, lease_ate = NULL
        WHERE id = $1 AND modo <> 'encerrada'`, [conversaId])
     if (rowCount) await publicar(tx, conversaId, 'sistema', aviso)

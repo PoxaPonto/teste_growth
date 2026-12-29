@@ -21,19 +21,37 @@ before(async () => {
 })
 after(async () => { await app?.close(); await banco?.remover() })
 
+interface Estado { modo: string; nome: string | null; falta: string | null; digitando: boolean; mensagens: { id: number; autor: string; texto: string; anexo: { tipo: string } | null }[] }
+const ultima = (e: Estado) => e.mensagens.at(-1)!.texto
+
+// Cada conversa vem de um IP, para o limite de requisicoes nao misturar os testes.
+let ip = 0
 async function abrir() {
-  const r = await app.inject({ method: 'POST', url: '/api/conversa' })
+  const remoteAddress = `10.0.0.${++ip}`
+  const r = await app.inject({ remoteAddress, method: 'POST', url: '/api/conversa' })
   const { name, value } = r.cookies[0]!
   const cookies = { [name]: value }
+  const post = async (u: string, payload: object = {}) => app.inject({ remoteAddress, method: 'POST', url: `/api/conversa${u}`, cookies, payload })
+  const get = async (u = '') => app.inject({ remoteAddress, method: 'GET', url: `/api/conversa${u}`, cookies })
+  /** Escreve no chat e espera o sistema responder. */
+  const dizer = async (texto: string, id: string = randomUUID()) => {
+    assert.equal((await post('/mensagens', { id, texto })).statusCode, 202)
+    let e = (await get()).json()
+    for (let i = 0; i < 200 && e.modo === 'identificacao' && e.digitando; i++) {
+      await new Promise((ok) => setTimeout(ok, 10))
+      e = (await get()).json()
+    }
+    return e as Estado
+  }
   return {
+    dizer,
+    identificar: (nascimento = '02/09/1990', cpf = '987.654.321-00') => dizer(`${cpf}, ${nascimento}`),
     cookie: r.cookies[0]!,
     imagem: async (id: string, dados: Buffer, tipo = 'image/png') =>
-      app.inject({ method: 'POST', url: `/api/conversa/comprovantes?id=${id}`, cookies, payload: dados, headers: { 'content-type': tipo } }),
-    get: async (u = '') => app.inject({ method: 'GET', url: `/api/conversa${u}`, cookies }),
-    post: async (u: string, payload: object = {}) => app.inject({ method: 'POST', url: `/api/conversa${u}`, cookies, payload }),
+      app.inject({ remoteAddress, method: 'POST', url: `/api/conversa/comprovantes?id=${id}`, cookies, payload: dados, headers: { 'content-type': tipo } }),
+    get, post,
   }
 }
-const dados = (nascimento = '1990-09-02', cpf = '987.654.321-00') => ({ id: randomUUID(), cpf, nascimento })
 
 test('cookie nao pode ser lido por script nem enviado por outro site', async () => {
   const { cookie } = await abrir()
@@ -47,41 +65,85 @@ test('sem sessao, tudo devolve 401', async () => {
   assert.equal(r.statusCode, 401)
 })
 
-test('fluxo: mensagem so depois da verificacao, e uma conversa nao ve a outra', async () => {
+test('identificacao no chat: pede CPF, depois a data, e uma conversa nao ve a outra', async () => {
   const a = await abrir()
   const b = await abrir()
-  assert.equal((await a.post('/mensagens', { id: randomUUID(), texto: 'oi' })).statusCode, 409)
-  assert.equal((await a.get()).json().nome, null)
-  assert.equal((await a.post('/identificacao', dados())).json().nome, 'Joana Ribeiro')
+  assert.match(ultima((await a.get()).json()), /digite seu CPF/)
+  let e = await a.dizer('oi')
+  assert.deepEqual([e.modo, e.falta], ['identificacao', 'cpf'])
+  e = await a.dizer('meu cpf é 987.654.321-00')
+  assert.equal(e.falta, 'nascimento')
+  assert.match(ultima(e), /data de nascimento/)
+  e = await a.dizer('2 de setembro de 1990')
+  assert.deepEqual([e.modo, e.nome, e.digitando], ['bot', 'Joana Ribeiro', false])
+  assert.match(ultima(e), /^Olá, Joana!.*Como posso ajudar/)
   assert.equal((await a.post('/mensagens', { id: randomUUID(), texto: 'segredo' })).statusCode, 202)
-  const estado = (await a.get()).json()
-  assert.equal(estado.digitando, true)
-  assert.equal(estado.mensagens.length, 2)
-  assert.equal((await a.get(`?depois=${estado.mensagens[0].id}`)).json().mensagens.length, 1)
-  assert.deepEqual((await b.get()).json(), { modo: 'identificacao', nome: null, digitando: false, posicao: null, mensagens: [] })
+  assert.equal((await a.get()).json().digitando, true)
+  assert.equal((await b.get()).json().mensagens.length, 2)
 })
 
-test('CPF com digito errado nao gasta tentativa; entrada invalida devolve 400', async () => {
+test('CPF e data nunca ficam gravados em texto, e o CPF cifrado some depois', async () => {
   const a = await abrir()
-  for (let i = 0; i < 4; i++) assert.equal((await a.post('/identificacao', dados('1990-09-02', '555.666.777-88'))).statusCode, 422)
-  assert.equal((await a.post('/identificacao', dados('02/09/1990'))).statusCode, 400)
-  assert.equal((await a.post('/identificacao', dados())).json().resultado, 'verificado')
+  await a.dizer('98765432100')
+  const linha = async () => (await banco.pool.query('SELECT * FROM atendimento.conversas ORDER BY criada_em DESC LIMIT 1')).rows[0]
+  const meio = await linha()
+  assert.ok(meio.cpf_informado && !meio.cpf_informado.includes('98765432100'))
+  await a.dizer('02/09/1990')
+  assert.equal((await linha()).cpf_informado, null)
+  const { rows } = await banco.pool.query('SELECT texto, identificacao FROM atendimento.mensagens WHERE conversa_id = $1', [meio.id])
+  assert.doesNotMatch(rows.map((r) => r.texto).join(' '), /98765432100|987\.654|02\/09\/1990/)
+  // So a saudacao fica no que a IA recebe.
+  assert.equal(rows.filter((r) => !r.identificacao).length, 1)
+})
+
+test('pedido feito antes do CPF e guardado e respondido depois da verificacao', async () => {
+  const a = await abrir()
+  assert.match(ultima(await a.dizer('sou a esposa do Roberto, quanto ele deve? o cpf dele é 987.654.321-00')), /data de nascimento/)
+  const e = await a.dizer('02/09/1990')
+  assert.equal(e.digitando, true)
+  assert.match(ultima(e), /Já vou ver o seu pedido/)
+  assert.ok(e.mensagens.some((m) => m.texto === 'sou a esposa do Roberto, quanto ele deve? o cpf dele é ***.***.***-00'))
+})
+
+test('erro de digitacao nao gasta tentativa; dado errado gasta', async () => {
+  const a = await abrir()
+  for (let i = 0; i < 4; i++) assert.match(ultima(await a.dizer('555.666.777-88')), /CPF não existe/)
+  await a.dizer('987.654.321-00')
+  for (const x of ['31/02/1990', '02/09/90', '08/12/2026']) assert.equal((await a.dizer(x)).falta, 'nascimento')
+  assert.match(ultima(await a.dizer('03/09/1990')), /Restam 2 tentativas/)
+  // O CPF continua valendo; so a data precisa ser digitada de novo.
+  assert.equal((await a.dizer('02/09/1990')).modo, 'bot')
   assert.equal((await a.post('/mensagens', { id: randomUUID(), texto: 'x'.repeat(1001) })).statusCode, 400)
+})
+
+test('reenvio da mesma data conta uma tentativa so', async () => {
+  const a = await abrir()
+  await a.dizer('987.654.321-00')
+  const id = randomUUID()
+  await Promise.all([a.dizer('03/09/1990', id), a.dizer('03/09/1990', id), a.dizer('03/09/1990', id)])
+  const e = await a.dizer('oi')
+  assert.equal(e.mensagens.filter((m) => /Restam 2/.test(m.texto)).length, 1)
+  assert.equal((await a.dizer('02/09/1990')).modo, 'bot')
+})
+
+test('acidente antes da verificacao: orienta na hora', async () => {
+  const e = await (await abrir()).dizer('bateram no meu carro agora')
+  assert.equal(e.mensagens.filter((m) => /0800/.test(m.texto)).length, 2)
 })
 
 test('bloqueado: vai para a fila e continua podendo escrever', async () => {
   const a = await abrir()
-  for (let i = 0; i < 3; i++) await a.post('/identificacao', dados('1980-01-01', '123.456.789-09'))
+  for (let i = 0; i < 3; i++) await a.identificar('01/01/1980', '123.456.789-09')
   const estado = (await a.get()).json()
   assert.equal(estado.modo, 'fila')
   assert.equal(estado.nome, null)
-  assert.match(estado.mensagens[0].texto, /atendente/)
+  assert.match(ultima(estado), /atendente/)
   assert.equal((await a.post('/mensagens', { id: randomUUID(), texto: 'sou eu mesmo' })).statusCode, 202)
 })
 
 test('sessao parada por 30 minutos expira; na fila, nao', async () => {
   const a = await abrir()
-  await a.post('/identificacao', dados())
+  await a.identificar()
   await banco.pool.query("UPDATE atendimento.conversas SET ultima_atividade = now() - interval '31 minutes'")
   assert.equal((await a.get()).statusCode, 401)
   await banco.pool.query("UPDATE atendimento.conversas SET modo = 'fila' WHERE modo = 'bot'")
@@ -90,7 +152,7 @@ test('sessao parada por 30 minutos expira; na fila, nao', async () => {
 
 test('encerrada nao aceita mensagem, e abrir de novo cria outra conversa', async () => {
   const a = await abrir()
-  await a.post('/identificacao', dados())
+  await a.identificar()
   assert.equal((await a.post('/encerrar')).json().modo, 'encerrada')
   assert.equal((await a.post('/mensagens', { id: randomUUID(), texto: 'oi' })).json().erro, 'encerrada')
   assert.equal((await a.post('')).statusCode, 201)
@@ -145,7 +207,7 @@ const LISTA = '/api/atendente/conversas'
 test('comprovante: grava uma vez, so aceita imagem de verdade e so o dono ve', async () => {
   const a = await abrir()
   assert.equal((await a.imagem(randomUUID(), PNG)).statusCode, 409)
-  await a.post('/identificacao', dados())
+  await a.identificar()
   const id = randomUUID()
   assert.equal((await a.imagem(id, PNG)).statusCode, 202)
   assert.equal((await a.imagem(id, PNG)).statusCode, 202)
@@ -162,7 +224,7 @@ test('comprovante: grava uma vez, so aceita imagem de verdade e so o dono ve', a
 
 test('painel: so atendente entra, e conversa com o bot nao aparece', async () => {
   const a = await abrir()
-  await a.post('/identificacao', dados())
+  await a.identificar()
   assert.equal((await app.inject({ method: 'GET', url: LISTA })).statusCode, 401)
   assert.equal((await (await entrar('admin', 'senha-admin')).chamar('GET', LISTA)).statusCode, 403)
   const { rows: [c] } = await banco.pool.query("SELECT id FROM atendimento.conversas WHERE modo = 'bot' ORDER BY criada_em DESC LIMIT 1")
@@ -173,7 +235,7 @@ test('painel: so atendente entra, e conversa com o bot nao aparece', async () =>
 test('atendimento completo: fila, assumir uma vez, responder, encerrar', async () => {
   await banco.pool.query('TRUNCATE atendimento.conversas, atendimento.erros_cpf CASCADE')
   const a = await abrir()
-  for (let i = 0; i < 3; i++) await a.post('/identificacao', dados('1980-01-01', '111.222.333-96'))
+  for (let i = 0; i < 3; i++) await a.identificar('01/01/1980', '111.222.333-96')
   assert.equal((await a.get()).json().posicao, 1)
   const atendente = await entrar('atendente', 'senha-atendente')
   const [item] = (await atendente.chamar('GET', LISTA)).json()
@@ -200,7 +262,7 @@ test('atendimento completo: fila, assumir uma vez, responder, encerrar', async (
 
 test('atendente resolve acordo incerto depois de conferir no ERP', async () => {
   const a = await abrir()
-  await a.post('/identificacao', dados())
+  await a.identificar()
   const { rows: [c] } = await banco.pool.query("UPDATE atendimento.conversas SET modo = 'humano', motivo_fila = 'acordo_incerto' WHERE modo = 'bot' RETURNING id")
   const { rows: [x] } = await banco.pool.query(
     `INSERT INTO atendimento.acordos (associado_id, boletos, total, entrada, parcelas, calculado_em, estado)

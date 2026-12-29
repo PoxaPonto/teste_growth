@@ -45,7 +45,7 @@ test('CPF: aceita com mascara e recusa digito errado e repetidos', () => {
 
 test('dados certos liberam o bot e cumprimentam pelo nome', async () => {
   const id = await nova()
-  assert.deepEqual(await tentar(id, '1990-09-02'), { resultado: 'verificado', nome: 'Joana Ribeiro' })
+  assert.deepEqual(await tentar(id, '1990-09-02'), { resultado: 'verificado', nome: 'Joana Ribeiro', associadoId: 2 })
   const c = await conversa(id)
   assert.equal(c.modo, 'bot')
   assert.equal(c.associado_id, 2)

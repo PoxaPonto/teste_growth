@@ -1,6 +1,6 @@
 # Cortes
 
-O que ficou de fora, em ordem de prioridade, e o risco de cada corte em produção.
+O que ficou de fora por falta de tempo, em ordem de prioridade, e o risco de cada corte em produção.
 
 | # | Corte | Risco em produção |
 |---|---|---|
@@ -24,6 +24,10 @@ O que ficou de fora, em ordem de prioridade, e o risco de cada corte em produç�
 | 18 | Senha entre a API e o ERP. O simulador só atende na própria máquina | Se o ERP ficasse acessível pela rede, qualquer um poderia consultar dados e dar baixa em boletos |
 | 19 | Servidor de produção para as telas. Hoje elas rodam no servidor de desenvolvimento do Vite | O código-fonte fica visível. A versão compilada já funciona, mas falta publicá-la com HTTPS |
 | 20 | Integração com a Responses API da OpenAI. Modelos como `gpt-6-astra` e `gpt-6.1-sol` só aceitam ferramentas por ela | Não dá para usar esses modelos. Os econômicos, como o `gpt-6-luna`, usam o formato atual |
+| 21 | Conversação por áudio com o chatbot. Permitir que o associado envie mensagens de voz e receba respostas faladas, além do chat tradicional | Usuários que preferem ou precisam utilizar comunicação por voz ficam limitados à digitação, reduzindo as possibilidades de acessibilidade e usabilidade |
+| 22 | Identidade visual própria do sistema. Desenvolvimento de uma identidade visual exclusiva, incluindo logotipo, paleta de cores, tipografia, ícones e componentes padronizados | O sistema pode transmitir uma aparência genérica e pouco profissional, prejudicando a experiência do usuário, o reconhecimento da marca e a percepção de confiabilidade |
+| 23 | Notificações de vencimento de boletos. Envio automático de lembretes aos associados antes do vencimento e avisos sobre boletos vencidos | O associado pode esquecer de pagar o boleto, gerando atrasos, inadimplência e aumento da demanda no atendimento |
+| 24 | Notificações e comunicados automáticos via WhatsApp e e-mail. Permitir o envio de avisos sobre pagamentos, atualizações, pendências, acordos e informações importantes | Os associados podem não receber informações importantes em tempo hábil, aumentando a necessidade de atendimento manual e dificultando a comunicação com a base |
 
 ## Cortes que entraram depois
 

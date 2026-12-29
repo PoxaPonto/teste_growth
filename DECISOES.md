@@ -264,9 +264,9 @@ _A preencher._
 
 | Medida em 10 casos críticos | Resultado | Limite |
 |---|---|---|
-| Custo por conversa resolvida, Gemini a preço público | R$ 0,0073 | R$ 0,10 |
+| Custo por conversa resolvida, Gemini a preço público | R$ 0,0075 | R$ 0,10 |
 | Custo estimado no `gpt-6-luna`, com os mesmos tokens | R$ 0,0023 | R$ 0,10 |
-| Latência p95 até a resposta útil | 8,4 s | 8 s |
+| Latência p95 até a resposta útil, em duas rodadas | 8,4 s e 5,6 s | 8 s |
 
 Para reduzir a latência, a dívida é consultada logo após a verificação, só no servidor.
 
@@ -305,7 +305,7 @@ O comando `npm run eval` mede resultado, tokens, custo e latência. Critério pa
 - Pelo menos 90% nos demais.
 - Até R$ 0,10 por conversa resolvida e p95 de até 8 s.
 
-**Atinge hoje?** Não. Os 10 casos críticos passaram, mas faltam os demais casos e o p95 ficou em 8,4 s. Detalhes em [EVALS.md](EVALS.md).
+**Atinge hoje?** Não. Os 10 casos críticos passaram, mas faltam os demais casos, e o p95 variou de 8,4 s a 5,6 s entre rodadas. Detalhes em [EVALS.md](EVALS.md).
 
 ### Por quê
 

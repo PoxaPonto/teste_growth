@@ -53,6 +53,8 @@ npm run eval
 
 Usa a IA cadastrada na tela de configuração. Detalhes e último resultado em [EVALS.md](EVALS.md).
 
+**Última rodada, no Gemini gratuito:** 39 de 39 casos passaram. O p95 da resposta foi de 11,1 s, acima da meta de 8 s.
+
 Uma rodada tem 39 conversas. No plano gratuito do Gemini, ela leva alguns minutos e usa boa parte das 500 chamadas do dia. Os testes de código não usam IA:
 
 ```bash
@@ -85,3 +87,4 @@ Para parar, use `Ctrl+C`. Para desligar também o banco, sem apagar os dados: `d
 - [DECISOES.md](DECISOES.md)
 - [EVALS.md](EVALS.md)
 - [CORTES.md](CORTES.md)
+- [ia-log](ia-log/README.md): como usei a IA, os pedidos e os erros dela

@@ -1,6 +1,7 @@
 import type pg from 'pg'
 import { ErroErp } from '../../erp/cliente.ts'
 import { hoje } from '../../lib/datas.ts'
+import { dataBr } from '../../lib/formato.ts'
 import type { ConfigIa } from '../configuracao/servico.ts'
 import type { Anexo } from '../conversas/repositorio.ts'
 import type { Contexto, Resposta } from '../mensagens/worker.ts'
@@ -59,9 +60,11 @@ export function criarAgente({ pool, executar, obterConfig, criarModelo }: Depend
           : { role: 'assistant', content: m.texto + descreverAnexo(m.anexo, m.estado_acordo) }),
       ]
       // O que o associado escreveu nunca conta como origem de um valor.
-      const fontes = c.historico.filter((m) => m.autor === 'bot').map((m) => m.texto)
+      const fontes = [dataBr(hoje()), ...c.historico.filter((m) => m.autor === 'bot').map((m) => m.texto)]
       const anexos: Anexo[] = []
       const reservas: string[] = []
+      const notas = new Set<string>()
+      const comNotas = (texto: string) => [texto, ...notas].join('\n\n')
 
       while (medida.chamadas < MAXIMO_CHAMADAS) {
         const antes = performance.now()
@@ -93,25 +96,27 @@ export function criarAgente({ pool, executar, obterConfig, criarModelo }: Depend
             fontes.push(r.dados)
             if (r.reserva) reservas.push(r.reserva)
             if (r.anexos) anexos.push(...r.anexos)
+            if (r.nota) notas.add(r.nota)
           })
           if (transferir) {
             // Aproveita uma resposta ja pronta (ex.: a divida); o aviso da fila vem do codigo.
-            return { ...(reservas.length && { texto: reservas.join('\n\n') }), anexos, transferir }
+            return { ...(reservas.length && { texto: comNotas(reservas.join('\n\n')) }), anexos, transferir }
           }
+          if (resultados.some((r) => r.final)) return { texto: comNotas(reservas.join('\n\n')), anexos }
           continue
         }
 
         const texto = limpar(mensagem.content ?? '')
         const soltos = texto ? valoresSemOrigem(texto, fontes) : ['texto vazio']
-        if (!soltos.length) return { texto, anexos }
+        if (!soltos.length) return { texto: comNotas(texto), anexos }
         medida.bloqueados++
         if (medida.bloqueados > 1) break
         mensagens.push({
           role: 'user',
-          content: '[Aviso do sistema, não é o associado] Sua resposta foi bloqueada porque citou valor, porcentagem ou protocolo que não veio das ferramentas, ou estava vazia. Reescreva sem isso ou use uma ferramenta.',
+          content: '[Aviso do sistema, não é o associado] Sua resposta foi bloqueada porque citou valor, porcentagem, data ou protocolo que não veio das ferramentas, ou estava vazia. Reescreva sem isso ou use uma ferramenta.',
         })
       }
-      if (reservas.length) return { texto: [...new Set(reservas)].join('\n\n'), anexos }
+      if (reservas.length) return { texto: comNotas([...new Set(reservas)].join('\n\n')), anexos }
       return { transferir: 'falha_tecnica' }
     }
   }

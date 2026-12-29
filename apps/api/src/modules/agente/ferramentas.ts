@@ -18,6 +18,10 @@ export interface ResultadoFerramenta {
   /** Texto pronto, usado se a IA nao conseguir escrever uma resposta valida. */
   reserva?: string
   anexos?: Anexo[]
+  /** Aviso que o associado precisa ler. O codigo acrescenta a resposta, sem depender da IA. */
+  nota?: string
+  /** Publica a `reserva` como resposta, sem voltar para a IA. */
+  final?: true
   /** Encerra o turno e manda para um atendente. */
   transferir?: MotivoFila
 }
@@ -135,10 +139,10 @@ export function criarFerramentas(cobranca: ServicoCobranca, acordos: ServicoAcor
         dados: json({
           enviado: anexos.length > 0, quantidade: anexos.length, restantes: achados.length - anexos.length,
           boletos: anexos.map((a) => ({ veiculo: modelo(a.placa), mes: competenciaBr(a.competencia), valor: reais(a.valor), novo_vencimento: dataBr(a.vencimento) })),
-          ...(semEncargos && { avise: 'este valor e o original; multa e juros do atraso podem ser cobrados depois' }),
         }),
+        ...(semEncargos && { nota: 'O boleto traz o valor original da mensalidade. A multa e os juros do atraso não estão incluídos e podem ser cobrados depois.' }),
         reserva: anexos.length
-          ? `Aqui está.${semEncargos ? ' O valor é o original da mensalidade; multa e juros do atraso podem ser cobrados depois.' : ''}`
+          ? `Aqui está ${anexos.length === 1 ? 'o seu boleto' : 'cada boleto'}.`
           : 'Este boleto não está mais em aberto.',
       }
     },
@@ -148,7 +152,7 @@ export function criarFerramentas(cobranca: ServicoCobranca, acordos: ServicoAcor
       if (a.situacao !== 'elegivel') return semAcordo(a.motivo)
       const opcoes = a.planos.map((p) => ({
         vezes: p.parcelas.length + 1, entrada: reais(p.entrada),
-        parcelas: p.parcelas.length === 1 ? `1 de ${reais(p.parcelas[0]!)}` : `${p.parcelas.length} de ${reais(p.parcelas[0]!)}`,
+        parcelas: descreverParcelas(p.parcelas),
       }))
       return {
         dados: json({ pode: true, total_atualizado: reais(a.total), opcoes }),
@@ -162,11 +166,14 @@ export function criarFerramentas(cobranca: ServicoCobranca, acordos: ServicoAcor
       if (!r.ok) return semAcordo(r.motivo)
       return {
         anexos: [r.anexo],
-        dados: json({
-          proposta_mostrada: true, total: reais(r.anexo.total), entrada: reais(r.anexo.entrada), parcelas: r.anexo.parcelas.map(reais),
-          avise: 'nada foi registrado ainda; ele precisa tocar em Confirmar, e a proposta vale so hoje',
-        }),
-        reserva: 'Confira a proposta. Ela vale só hoje, e o acordo só é registrado quando você tocar em Confirmar.',
+        // Condicao de contrato: o texto inteiro vem do codigo.
+        final: true,
+        dados: json({ proposta_mostrada: true }),
+        reserva: [
+          `Esta é a proposta para o total de ${reais(r.anexo.total)}:`,
+          `Entrada de ${reais(r.anexo.entrada)} e mais ${descreverParcelas(r.anexo.parcelas)}.`,
+          'Ela vale só hoje. O acordo só é registrado quando você tocar em Confirmar, e as datas das parcelas aparecem em seguida. O atraso de qualquer parcela cancela o acordo e a dívida original volta a valer.',
+        ].join('\n'),
       }
     },
 
@@ -184,6 +191,12 @@ export function criarFerramentas(cobranca: ServicoCobranca, acordos: ServicoAcor
   }
 }
 export type ExecutarFerramenta = ReturnType<typeof criarFerramentas>
+
+/** As primeiras parcelas podem ter 1 centavo a mais, entao agrupa por valor. */
+function descreverParcelas(parcelas: number[]) {
+  const grupos = [...new Set(parcelas)].map((v) => [parcelas.filter((p) => p === v).length, v] as const)
+  return `${grupos.map(([n, v]) => `${n} de ${reais(v)}`).join(' e ')}`
+}
 
 const nomeDoVeiculo = (veiculos: Veiculo[]) => (placa: string) =>
   `${veiculos.find((v) => v.placa === placa)?.modelo ?? 'Veículo'} (${placa})`

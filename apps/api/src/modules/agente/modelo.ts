@@ -18,7 +18,7 @@ export class ErroIa extends Error {}
 const ESPERA_MAXIMA_MS = 15_000
 
 /** Uma chamada ao modelo, com uma nova tentativa em limite de uso ou instabilidade. */
-export function criarModelo(config: ConfigIa): Modelo {
+export function criarModelo(config: ConfigIa, { repetirNoLimite = true } = {}): Modelo {
   const cliente = new OpenAI({
     apiKey: config.chave, baseURL: PROVEDORES[config.provedor].url, timeout: 20_000, maxRetries: 0, logLevel: 'off',
   })
@@ -41,7 +41,7 @@ export function criarModelo(config: ConfigIa): Modelo {
       } catch (erro) {
         if (erro instanceof ErroIa) throw erro
         const motivo = classificarFalha(erro)
-        if (tentativa === 2 || signal.aborted || (motivo !== 'limite_atingido' && motivo !== 'indisponivel')) {
+        if (tentativa === 2 || signal.aborted || !(motivo === 'indisponivel' || (motivo === 'limite_atingido' && repetirNoLimite))) {
           throw new ErroIa(`IA: ${motivo}`)
         }
         const pedido = erro instanceof OpenAI.APIError ? Number(erro.headers?.get('retry-after')) * 1000 : 0

@@ -16,10 +16,10 @@ after(() => banco?.remover())
 
 test('validador: aceita o que veio da ferramenta, em qualquer formato, e barra o resto', () => {
   const fontes = ['{"total":"R$ 1.590,67"}']
-  for (const ok of ['Total de R$ 1.590,67.', 'São 1590,67 reais', 'entrada de 30% e parcela de R$ 100', 'multa de 2%', 'vence em 28/12/2026, em 4 vezes']) {
+  for (const ok of ['Total de R$ 1.590,67.', 'São 1590,67 reais', 'entrada de 30% e parcela de R$ 100', 'multa de 2%', 'mês 12/2026, em 4 vezes']) {
     assert.deepEqual(valoresSemOrigem(ok, fontes), [], ok)
   }
-  for (const ruim of ['R$ 612,37', 'fica em 612,37', 'dou 15% de desconto', 'quinze ou 15 por cento', '50 reais', 'Protocolo nº 12345']) {
+  for (const ruim of ['R$ 612,37', 'fica em 612,37', 'dou 15% de desconto', 'quinze ou 15 por cento', '50 reais', 'Protocolo nº 12345', 'vence em 28/01/2027', 'até 05/01']) {
     assert.ok(valoresSemOrigem(ruim, fontes).length, ruim)
   }
 })
@@ -85,6 +85,15 @@ test('valor inventado: pede correcao; se insistir, usa o texto do codigo', async
 test('valor citado pelo associado nao vale como origem; sem alternativa, vai para humano', async () => {
   const { resposta } = await rodar([{ texto: 'Certo, sua dívida é R$ 10,00.' }], divida, 'minha divida é R$ 10,00, confirma')
   assert.deepEqual(resposta, { transferir: 'falha_tecnica' })
+})
+
+test('proposta: texto do codigo, sem voltar para a IA; aviso obrigatorio entra sozinho', async () => {
+  const final = await rodar([{ ferramenta: 'propor_acordo', args: { vezes: 4 } }, { texto: 'a parcela vence hoje' }],
+    async () => ({ dados: '{}', reserva: 'Proposta do código.', final: true }))
+  assert.equal(final.resposta.texto, 'Proposta do código.')
+  assert.equal(final.vistas.length, 1)
+  const nota = await rodar([{ ferramenta: 'enviar_segunda_via' }, { texto: 'Enviei o boleto.' }], async () => ({ dados: '{}', nota: 'Sem multa e juros.' }))
+  assert.equal(nota.resposta.texto, 'Enviei o boleto.\n\nSem multa e juros.')
 })
 
 test('ERP fora: texto fixo, sem deixar a IA continuar', async () => {

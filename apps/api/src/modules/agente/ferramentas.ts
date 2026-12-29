@@ -1,10 +1,12 @@
 import { z } from 'zod'
+import { hoje } from '../../lib/datas.ts'
 import { competenciaBr, dataBr, reais } from '../../lib/formato.ts'
 import type { ServicoAcordos } from '../acordos/servico.ts'
 import type { ServicoCobranca } from '../cobranca/servico.ts'
 import type { Anexo, MotivoFila } from '../conversas/repositorio.ts'
 import type { Veiculo } from './instrucoes.ts'
 import type { FerramentaIa } from './modelo.ts'
+import type { Situacao } from './validador.ts'
 
 export interface ContextoFerramenta {
   /** Vem da sessao verificada. A IA nao tem como informar outro associado. */
@@ -22,6 +24,8 @@ export interface ResultadoFerramenta {
   nota?: string
   /** Publica a `reserva` como resposta, sem voltar para a IA. */
   final?: true
+  /** O que esta consulta provou. Sem isto, a IA nao pode dizer que algo foi pago ou quitado. */
+  provas?: Situacao[]
   /** Encerra o turno e manda para um atendente. */
   transferir?: MotivoFila
 }
@@ -34,7 +38,7 @@ const esquemas = {
   enviar_segunda_via: z.object({
     placa: z.string().optional().describe('Placa do veículo, se o associado indicou qual'),
     mes: z.string().regex(/^\d{4}-\d{2}$/).optional().describe('Mês da mensalidade no formato AAAA-MM, se indicou qual'),
-    todos: z.boolean().optional().describe('true só se ele pediu todos os boletos'),
+    todos: z.boolean().optional().describe('true só se ele escreveu que quer todos. "Me manda o boleto" não é pedir todos'),
   }),
   ver_opcoes_parcelamento: z.object({}),
   propor_acordo: z.object({
@@ -81,12 +85,13 @@ export function criarFerramentas(cobranca: ServicoCobranca, acordos: ServicoAcor
   const acoes: { [N in Nome]: (args: z.infer<(typeof esquemas)[N]>, c: ContextoFerramenta) => Promise<ResultadoFerramenta> } = {
     async consultar_divida(_args, c) {
       const d = await cobranca.consultarDivida(c.associadoId)
-      if (!d.itens.length) return { dados: json({ boletos_em_aberto: 0 }), reserva: 'Você não tem boletos em aberto.' }
+      if (!d.itens.length) return { provas: ['sem_aberto'], dados: json({ boletos_em_aberto: 0 }), reserva: 'Você não tem boletos em aberto.' }
       const modelo = nomeDoVeiculo(c.veiculos)
       const linhas = d.itens.map((i) => i.diasAtraso
         ? `${modelo(i.placa)}, ${competenciaBr(i.competencia)}: ${reais(i.total)} (vencido há ${i.diasAtraso} dias)`
         : `${modelo(i.placa)}, ${competenciaBr(i.competencia)}: ${reais(i.total)} (vence em ${dataBr(i.vencimento)})`)
       return {
+        provas: [d.totalVencido ? 'com_vencido' : 'sem_vencido'],
         dados: json({
           boletos: d.itens.map((i) => ({
             veiculo: modelo(i.placa), mes: competenciaBr(i.competencia), vencimento: dataBr(i.vencimento), dias_de_atraso: i.diasAtraso,
@@ -102,6 +107,7 @@ export function criarFerramentas(cobranca: ServicoCobranca, acordos: ServicoAcor
       const s = await cobranca.situacaoPagamentos(c.associadoId)
       const modelo = nomeDoVeiculo(c.veiculos)
       return {
+        provas: ['pagamentos_consultados', !s.abertos.length ? 'sem_aberto' : s.abertos.some((b) => b.vencimento < hoje()) ? 'com_vencido' : 'sem_vencido'],
         dados: json({
           confirmados_recentes: s.confirmados.map((p) => ({ veiculo: modelo(p.placa), mes: competenciaBr(p.competencia), valor: reais(p.valor), pago_em: dataBr(p.pagoEm) })),
           ainda_em_aberto: s.abertos.map((b) => ({ veiculo: modelo(b.placa), mes: competenciaBr(b.competencia), vencimento: dataBr(b.vencimento) })),
@@ -121,6 +127,7 @@ export function criarFerramentas(cobranca: ServicoCobranca, acordos: ServicoAcor
       const descrever = (lista: typeof abertos) => lista.map((b) => ({ veiculo: modelo(b.placa), placa: b.placa, mes: b.competencia, vencimento: dataBr(b.vencimento) }))
       if (!achados.length) {
         return {
+          ...(!abertos.length && { provas: ['sem_aberto'] }),
           dados: json({ enviado: false, motivo: 'nenhum boleto em aberto com esses dados', em_aberto: descrever(abertos) }),
           reserva: abertos.length ? 'Não encontrei boleto em aberto com esses dados. De qual veículo e mês você precisa?' : 'Você não tem boletos em aberto.',
         }

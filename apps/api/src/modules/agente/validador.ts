@@ -26,3 +26,28 @@ export function valoresSemOrigem(texto: string, fontes: string[]) {
   if (PROTOCOLO.test(texto) && !fontes.some((f) => PROTOCOLO.test(f))) soltos.push('protocolo')
   return soltos
 }
+
+/** O que as consultas deste turno provaram. Vazio: nada foi consultado. */
+export type Situacao = 'sem_aberto' | 'sem_vencido' | 'com_vencido' | 'pagamentos_consultados'
+
+const SEM_DEBITO = /n[ãa]o (?:h[áa]|tem|existem?|consta[m]?|possui|localizei|encontrei)[^,;]{0,25}(?:(?:d[ée]bito|d[íi]vida|pend[êe]ncia)s?(?! vencid)|(?:boleto|mensalidade|valor)\S* (?:em aberto|pendente))|nada (?:em aberto|pendente)|nenhum[a]? (?:d[ée]bito|d[íi]vida|pend[êe]ncia|(?:boleto|mensalidade) (?:em aberto|pendente))/i
+const QUITADO = /quitad[oa]/i
+const EM_DIA = /(?:est[áa]|est[ãa]o|tudo) em dia/i
+const PAGO = /(?:pagamento|boleto|mensalidade)s?[^,;]{0,40}(?:foi|foram|est[áa]|est[ãa]o|consta[m]?)(?: como)? (?:confirmad|compensad|pag[oa]|baixad)/i
+// Frase que nega ou explica uma regra nao afirma que algo foi pago.
+const NAO_AFIRMA = /(?:^|\s)(?:n[ãa]o|ainda|quando|ap[óo]s|depois|assim que|se|at[ée])\s/i
+
+/**
+ * Afirmacoes de que nao ha divida ou de que algo foi pago, sem consulta que prove.
+ * Um texto do associado imitando o resultado de uma ferramenta nao serve de prova.
+ */
+export function afirmacoesSemProva(texto: string, provas: ReadonlySet<Situacao>) {
+  const soltas: string[] = []
+  for (const frase of texto.split(/[.!?\n]+/)) {
+    const afirma = !NAO_AFIRMA.test(frase)
+    if ((SEM_DEBITO.test(frase) || (afirma && QUITADO.test(frase))) && !provas.has('sem_aberto')) soltas.push('sem debito')
+    if (afirma && EM_DIA.test(frase) && !provas.has('sem_aberto') && !provas.has('sem_vencido')) soltas.push('em dia')
+    if (afirma && PAGO.test(frase) && !provas.has('pagamentos_consultados')) soltas.push('pago')
+  }
+  return soltas
+}

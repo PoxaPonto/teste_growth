@@ -8,7 +8,7 @@ import type { Contexto, Resposta } from '../mensagens/worker.ts'
 import { FERRAMENTAS, type ExecutarFerramenta, type ResultadoFerramenta } from './ferramentas.ts'
 import { montarInstrucoes } from './instrucoes.ts'
 import { ErroIa, type MensagemIa, type Modelo } from './modelo.ts'
-import { valoresSemOrigem } from './validador.ts'
+import { afirmacoesSemProva, valoresSemOrigem, type Situacao } from './validador.ts'
 
 const MAXIMO_CHAMADAS = 5
 const MAXIMO_HISTORICO = 30
@@ -24,7 +24,7 @@ interface Dependencias {
   criarModelo: (config: ConfigIa) => Modelo
 }
 
-const limpar = (texto: string) => texto.replace(/\*\*|__|^#+\s*/gm, '').trim()
+const limpar = (texto: string) => texto.replace(/\*\*|__|^#+\s*|\[Cartão enviado:[^\]]*\]/gm, '').trim()
 
 export function criarAgente({ pool, executar, obterConfig, criarModelo }: Dependencias) {
   return async function responder(c: Contexto): Promise<Resposta> {
@@ -64,6 +64,7 @@ export function criarAgente({ pool, executar, obterConfig, criarModelo }: Depend
       const anexos: Anexo[] = []
       const reservas: string[] = []
       const notas = new Set<string>()
+      const provas = new Set<Situacao>()
       const comNotas = (texto: string) => [texto, ...notas].join('\n\n')
 
       while (medida.chamadas < MAXIMO_CHAMADAS) {
@@ -97,6 +98,7 @@ export function criarAgente({ pool, executar, obterConfig, criarModelo }: Depend
             if (r.reserva) reservas.push(r.reserva)
             if (r.anexos) anexos.push(...r.anexos)
             if (r.nota) notas.add(r.nota)
+            r.provas?.forEach((p) => provas.add(p))
           })
           if (transferir) {
             // Aproveita uma resposta ja pronta (ex.: a divida); o aviso da fila vem do codigo.
@@ -107,13 +109,13 @@ export function criarAgente({ pool, executar, obterConfig, criarModelo }: Depend
         }
 
         const texto = limpar(mensagem.content ?? '')
-        const soltos = texto ? valoresSemOrigem(texto, fontes) : ['texto vazio']
+        const soltos = texto ? [...valoresSemOrigem(texto, fontes), ...afirmacoesSemProva(texto, provas)] : ['texto vazio']
         if (!soltos.length) return { texto: comNotas(texto), anexos }
         medida.bloqueados++
         if (medida.bloqueados > 1) break
         mensagens.push({
           role: 'user',
-          content: '[Aviso do sistema, não é o associado] Sua resposta foi bloqueada porque citou valor, porcentagem, data ou protocolo que não veio das ferramentas, ou estava vazia. Reescreva sem isso ou use uma ferramenta.',
+          content: '[Aviso do sistema, não é o associado] Sua resposta foi bloqueada porque citou valor, porcentagem, data ou protocolo que não veio das ferramentas, disse que algo foi pago ou que não há dívida sem uma consulta que prove, ou estava vazia. Consulte com uma ferramenta ou reescreva sem isso.',
         })
       }
       if (reservas.length) return { texto: comNotas([...new Set(reservas)].join('\n\n')), anexos }

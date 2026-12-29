@@ -4,6 +4,7 @@ import { pool } from './db/pool.ts'
 import { criarClienteErp } from './erp/cliente.ts'
 import { criarAgente } from './modules/agente/agente.ts'
 import { criarModelo } from './modules/agente/modelo.ts'
+import { apagarAntigos } from './modules/retencao/servico.ts'
 import { criarWorker } from './modules/mensagens/worker.ts'
 
 const servicos = criarServicos({
@@ -26,6 +27,17 @@ async function recuperarAcordos() {
 await recuperarAcordos()
 setInterval(recuperarAcordos, 30_000).unref()
 setInterval(() => servicos.identificacao.limparAbandonados().catch((erro) => app.log.error({ err: erro }, 'falha ao limpar CPFs')), 60_000).unref()
+
+async function limpar() {
+  try {
+    const apagados = await apagarAntigos(pool, { conversasDias: config.GUARDAR_CONVERSAS_DIAS, comprovantesDias: config.GUARDAR_COMPROVANTES_DIAS })
+    if (apagados.conversas || apagados.comprovantes) app.log.info(apagados, 'dados fora do prazo apagados')
+  } catch (erro) {
+    app.log.error({ err: erro }, 'falha ao apagar dados antigos')
+  }
+}
+void limpar()
+setInterval(limpar, 60 * 60_000).unref()
 
 const worker = criarWorker(pool, {
   responder: criarAgente({

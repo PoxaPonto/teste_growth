@@ -7,6 +7,17 @@ import { fileURLToPath } from 'node:url'
 const raiz = fileURLToPath(new URL('..', import.meta.url))
 const arquivoEnv = fileURLToPath(new URL('../.env', import.meta.url))
 const executar = (comando) => execSync(comando, { cwd: raiz, stdio: 'inherit' })
+const parar = (texto) => { console.error(`\n${texto}\n`); process.exit(1) }
+
+// Confere antes de criar qualquer coisa, com uma mensagem que diz o que fazer.
+const [maior, menor] = process.versions.node.split('.').map(Number)
+if (maior < 22 || (maior === 22 && menor < 12)) parar(`Precisa do Node.js 22.12 ou mais novo. O instalado e ${process.version}.`)
+try {
+  execSync('docker compose version', { stdio: 'ignore' })
+  execSync('docker info', { stdio: 'ignore' })
+} catch {
+  parar('O Docker nao respondeu. Instale ou abra o Docker, espere ele iniciar e rode de novo: npm run setup')
+}
 
 if (!existsSync(arquivoEnv)) {
   const senhaBanco = randomBytes(16).toString('hex')
@@ -38,7 +49,11 @@ for (const [variavel, usuario] of [['API_DATABASE_URL', 'growth_api'], ['ERP_DAT
 }
 
 executar('docker compose up -d --wait')
-executar('npm run migrate')
+try {
+  executar('npm run migrate')
+} catch {
+  parar('Nao foi possivel preparar o banco. Se voce ja instalou este projeto em outra pasta, o banco antigo tem outra senha.\nPara apagar o banco antigo e os dados dele: docker compose down -v\nDepois rode de novo: npm run setup')
+}
 executar('npm run seed -w erp-sim -- --se-vazio')
 
 console.log('\nPronto. Rode: npm start')

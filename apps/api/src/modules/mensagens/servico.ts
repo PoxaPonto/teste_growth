@@ -1,0 +1,54 @@
+import type pg from 'pg'
+import { emTransacao } from '../../db/transacao.ts'
+import type { Autor, Modo } from '../conversas/repositorio.ts'
+import { ehSaudacao, ESPERA } from './agrupamento.ts'
+
+const MAXIMO_POR_MINUTO = 20
+
+export type ResultadoEnvio =
+  | { ok: true; id: number; repetida: boolean }
+  | { ok: false; motivo: 'identificacao_necessaria' | 'encerrada' | 'muitas_mensagens' }
+
+/** Grava a mensagem e agenda a resposta. Nao espera a IA nem o ERP. */
+export function receberMensagem(pool: pg.Pool, conversaId: string, clienteId: string, texto: string) {
+  return emTransacao(pool, async (tx): Promise<ResultadoEnvio> => {
+    // A trava na conversa coloca em ordem envios simultaneos.
+    const { rows: [conversa] } = await tx.query<{ modo: Modo }>(
+      'SELECT modo FROM atendimento.conversas WHERE id = $1 FOR UPDATE', [conversaId])
+    const { rows: [anterior] } = await tx.query<{ id: number }>(
+      'SELECT id FROM atendimento.mensagens WHERE conversa_id = $1 AND cliente_id = $2', [conversaId, clienteId])
+    if (anterior) return { ok: true, id: anterior.id, repetida: true }
+
+    const modo = conversa!.modo
+    if (modo === 'identificacao') return { ok: false, motivo: 'identificacao_necessaria' }
+    if (modo === 'encerrada') return { ok: false, motivo: 'encerrada' }
+    const { rows: [recentes] } = await tx.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM atendimento.mensagens
+       WHERE conversa_id = $1 AND autor = 'associado' AND criada_em > now() - interval '1 minute'`, [conversaId])
+    if (recentes!.n >= MAXIMO_POR_MINUTO) return { ok: false, motivo: 'muitas_mensagens' }
+
+    const comBot = modo === 'bot'
+    const { rows: [nova] } = await tx.query<{ id: number }>(
+      `INSERT INTO atendimento.mensagens (conversa_id, autor, texto, cliente_id, processada_em)
+       VALUES ($1, 'associado', $2, $3, CASE WHEN $4 THEN NULL ELSE now() END) RETURNING id`,
+      [conversaId, texto, clienteId, comBot])
+    if (comBot) {
+      await tx.query(
+        `UPDATE atendimento.conversas SET ultima_atividade = now(),
+           pendente_desde = coalesce(pendente_desde, now()),
+           processar_em = least(now() + $2 * interval '1 ms', coalesce(pendente_desde, now()) + $3 * interval '1 ms')
+         WHERE id = $1`,
+        [conversaId, ehSaudacao(texto) ? ESPERA.saudacaoMs : ESPERA.pedidoMs, ESPERA.maximoMs])
+    }
+    return { ok: true, id: nova!.id, repetida: false }
+  })
+}
+
+export interface Mensagem { id: number; autor: Autor; texto: string; criada_em: Date }
+
+export async function listarMensagens(db: pg.Pool | pg.PoolClient, conversaId: string, depoisDe = 0) {
+  const { rows } = await db.query<Mensagem>(
+    `SELECT id, autor, texto, criada_em FROM atendimento.mensagens
+     WHERE conversa_id = $1 AND id > $2 ORDER BY id`, [conversaId, depoisDe])
+  return rows
+}

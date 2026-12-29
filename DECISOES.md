@@ -227,7 +227,7 @@ Mistura de regras em código e textos públicos no prompt.
 - **Parcelamento:** vale só a política de 2026. "Até 4x" é a entrada mais até 3 parcelas.
 - **FAQ:** a resposta sobre 6x fica fora do prompt.
 - **Comunicado interno:** fica fora do prompt, para o bot não ter como revelar.
-- **Valores:** vêm sempre do ERP.
+- **Valores:** vêm sempre do ERP. Um validador bloqueia qualquer valor, porcentagem ou data que a IA escreva sem ter recebido do sistema.
 
 ### Por quê
 
@@ -259,8 +259,16 @@ _A preencher._
 
 ### Escolha
 
-- **Desenvolvimento:** Gemini, no plano gratuito.
-- **Produção:** a definir com os tokens, o custo e a latência medidos nos evals.
+- **Desenvolvimento:** `gemini-3.5-flash-lite`, no plano gratuito.
+- **Produção:** a definir. O candidato é o `gpt-6-luna`, ainda não testado.
+
+| Medida em 10 casos críticos | Resultado | Limite |
+|---|---|---|
+| Custo por conversa resolvida, Gemini a preço público | R$ 0,0073 | R$ 0,10 |
+| Custo estimado no `gpt-6-luna`, com os mesmos tokens | R$ 0,0023 | R$ 0,10 |
+| Latência p95 até a resposta útil | 8,4 s | 8 s |
+
+Para reduzir a latência, a dívida é consultada logo após a verificação, só no servidor.
 
 ### Por quê
 
@@ -297,7 +305,7 @@ O comando `npm run eval` mede resultado, tokens, custo e latência. Critério pa
 - Pelo menos 90% nos demais.
 - Até R$ 0,10 por conversa resolvida e p95 de até 8 s.
 
-**Atinge hoje?** Ainda não medido.
+**Atinge hoje?** Não. Os 10 casos críticos passaram, mas faltam os demais casos e o p95 ficou em 8,4 s. Detalhes em [EVALS.md](EVALS.md).
 
 ### Por quê
 

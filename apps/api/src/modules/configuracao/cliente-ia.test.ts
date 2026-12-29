@@ -54,3 +54,16 @@ test('falhas viram motivos, sem o texto do provedor', async () => {
     await criarClienteIa(config('anthropic'), s.fetch).completar(corpo).then(() => assert.fail(), (e) => assert.equal(classificarFalha(e), motivo))
   }
 })
+
+test('OpenAI: modelo que recusa `none` e tentado de novo sem o parametro, e isso e lembrado', async () => {
+  const s = simulado((p) => 'reasoning_effort' in p.corpo
+    ? Response.json({ error: { message: "Unsupported value: 'reasoning_effort' does not support 'none'" } }, { status: 400 })
+    : Response.json({ choices: [{ message: { role: 'assistant', content: 'oi' } }] }))
+  const ia = criarClienteIa(config('openai', 'gpt-6.2-sol'), s.fetch)
+  await ia.completar(corpo)
+  await ia.completar(corpo)
+  assert.deepEqual(s.pedidos.map((p) => 'reasoning_effort' in p.corpo), [true, false, false])
+  const antigo = simulado()
+  await criarClienteIa(config('openai', 'gpt-4o-mini'), antigo.fetch).completar(corpo)
+  assert.ok(!('reasoning_effort' in antigo.pedidos[0]!.corpo))
+})

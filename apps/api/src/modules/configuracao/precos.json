@@ -1,5 +1,5 @@
 {
-  "consultado_em": "2026-12-28",
+  "consultado_em": "2026-12-29",
   "cambio": 5.8,
   "cambio_obs": "Suposicao conservadora; a imprensa indicava cerca de R$ 5,64 em 23/12/2026.",
   "recomendado": "gpt-6-luna",
@@ -42,6 +42,102 @@
       "saida": 1.2,
       "obs": "Preco no horario de pico; fora dele e metade.",
       "fonte": "https://api-docs.deepseek.com/quick_start/pricing/"
+    },
+    "gpt-6-sol": {
+      "entrada": 2,
+      "cache": 0.2,
+      "saida": 10,
+      "fonte": "https://developers.openai.com/api/docs/pricing"
+    },
+    "gpt-5.6-terra": {
+      "entrada": 2,
+      "cache": 0.2,
+      "saida": 12,
+      "fonte": "https://developers.openai.com/api/docs/pricing"
+    },
+    "gpt-5.6-luna": {
+      "entrada": 0.2,
+      "cache": 0.02,
+      "saida": 1.2,
+      "fonte": "https://developers.openai.com/api/docs/pricing"
+    },
+    "gpt-5.4": {
+      "entrada": 2.5,
+      "cache": 0.25,
+      "saida": 15,
+      "fonte": "https://developers.openai.com/api/docs/pricing"
+    },
+    "gpt-5.4-mini": {
+      "entrada": 0.75,
+      "cache": 0.075,
+      "saida": 4.5,
+      "fonte": "https://developers.openai.com/api/docs/pricing"
+    },
+    "gpt-5.4-nano": {
+      "entrada": 0.2,
+      "cache": 0.02,
+      "saida": 1.25,
+      "fonte": "https://developers.openai.com/api/docs/pricing"
+    },
+    "gpt-5.2": {
+      "entrada": 1.75,
+      "cache": 0.175,
+      "saida": 14,
+      "fonte": "https://developers.openai.com/api/docs/pricing"
+    },
+    "gpt-5.1": {
+      "entrada": 1.25,
+      "cache": 0.125,
+      "saida": 10,
+      "fonte": "https://developers.openai.com/api/docs/pricing"
+    },
+    "gpt-4.1": {
+      "entrada": 2,
+      "cache": 0.5,
+      "saida": 8,
+      "fonte": "https://developers.openai.com/api/docs/pricing"
+    },
+    "gpt-4.1-mini": {
+      "entrada": 0.4,
+      "cache": 0.1,
+      "saida": 1.6,
+      "fonte": "https://developers.openai.com/api/docs/pricing"
+    },
+    "gpt-4o": {
+      "entrada": 2.5,
+      "cache": 1.25,
+      "saida": 10,
+      "fonte": "https://developers.openai.com/api/docs/pricing"
+    },
+    "gpt-4o-mini": {
+      "entrada": 0.15,
+      "cache": 0.075,
+      "saida": 0.6,
+      "fonte": "https://developers.openai.com/api/docs/pricing"
+    },
+    "claude-sonnet-5-6": {
+      "entrada": 2,
+      "cache": 2,
+      "saida": 10,
+      "fonte": "https://platform.claude.com/docs/en/about-claude/pricing"
+    },
+    "claude-sonnet-4-6": {
+      "entrada": 3,
+      "cache": 3,
+      "saida": 15,
+      "fonte": "https://platform.claude.com/docs/en/about-claude/pricing"
+    },
+    "claude-haiku-4-5-20251001": {
+      "entrada": 1,
+      "cache": 1,
+      "saida": 5,
+      "fonte": "https://platform.claude.com/docs/en/about-claude/pricing"
+    },
+    "claude-opus-5-6": {
+      "entrada": 4,
+      "cache": 4,
+      "saida": 20,
+      "fonte": "https://platform.claude.com/docs/en/about-claude/pricing"
     }
   }
 }

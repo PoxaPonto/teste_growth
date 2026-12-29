@@ -17,7 +17,7 @@ interface Descricao {
  * `outra` ela vem do administrador, e ai passa por `urlExterna` e `fetchExterno`.
  */
 export const PROVEDORES = {
-  openai: { nome: 'OpenAI', url: 'https://api.openai.com/v1', sugestao: 'gpt-6-luna', campoLimite: 'max_completion_tokens', limite: 700 },
+  openai: { nome: 'OpenAI', url: 'https://api.openai.com/v1', sugestao: 'gpt-6-luna', campoLimite: 'max_completion_tokens', limite: 4096 },
   anthropic: { nome: 'Anthropic', url: 'https://api.anthropic.com/v1', sugestao: 'claude-haiku-5-5', campoLimite: 'max_completion_tokens', limite: 4096 },
   gemini: { nome: 'Google Gemini', url: 'https://generativelanguage.googleapis.com/v1beta/openai', sugestao: 'gemini-3.5-flash-lite', campoLimite: 'max_completion_tokens', limite: 700, gratuito: true },
   groq: { nome: 'Groq', url: 'https://api.groq.com/openai/v1', sugestao: 'openai/gpt-oss-20b', campoLimite: 'max_completion_tokens', limite: 2048, gratuito: true },

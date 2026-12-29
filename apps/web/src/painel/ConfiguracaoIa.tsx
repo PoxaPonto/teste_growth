@@ -16,7 +16,7 @@ const FALHAS: Record<string, string> = {
   limite_atingido: 'A chave funciona, mas o limite de uso foi atingido. Espere um pouco ou use outra chave.',
   sem_ferramentas: 'O modelo respondeu, mas não usou a ferramenta de teste. Escolha outro modelo.',
   demorou: 'O provedor não respondeu em 20 segundos. Tente de novo.',
-  requisicao_recusada: 'O provedor recusou o pedido para este modelo. Escolha outro modelo.',
+  requisicao_recusada: 'O provedor recusou o pedido para este modelo. Alguns não aceitam ferramentas neste formato. Escolha outro, como o sugerido.',
   endereco_recusado: 'Este endereço aponta para uma rede interna. Use uma API pública.',
   indisponivel: 'Não foi possível falar com o provedor. Verifique a internet e tente de novo.',
 }

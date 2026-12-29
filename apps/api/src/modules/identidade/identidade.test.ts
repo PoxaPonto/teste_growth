@@ -85,10 +85,43 @@ test('trocar de CPF ou de conversa nao zera os erros', async () => {
   assert.equal((await tentar(await nova(), '1990-09-02')).resultado, 'bloqueado')
 })
 
+/** Faz de conta que o tempo passou. */
+const passar = (tempo: string) => banco.pool.query(
+  'UPDATE atendimento.erros_cpf SET atualizado_em = atualizado_em - $1::interval, bloqueado_ate = bloqueado_ate - $1::interval', [tempo])
+const errarTresVezes = async () => { for (let i = 0; i < 3; i++) await tentar(await nova(), ERRADA) }
+const certa = async () => (await tentar(await nova(), '1990-09-02')).resultado
+
 test('o bloqueio do CPF acaba depois de 15 minutos', async () => {
-  for (let i = 0; i < 3; i++) await tentar(await nova(), ERRADA)
-  await banco.pool.query("UPDATE atendimento.erros_cpf SET atualizado_em = now() - interval '16 minutes'")
-  assert.equal((await tentar(await nova(), '1990-09-02')).resultado, 'verificado')
+  await errarTresVezes()
+  await passar('14 minutes')
+  assert.equal(await certa(), 'bloqueado')
+  await passar('2 minutes')
+  assert.equal(await certa(), 'verificado')
+})
+
+test('cada novo bloqueio do mesmo CPF dura mais: 15 minutos, 1 hora, 24 horas', async () => {
+  for (const [quase, resto] of [['14 minutes', '2 minutes'], ['59 minutes', '2 minutes'], ['23 hours', '2 hours'], ['23 hours', '2 hours']] as const) {
+    await errarTresVezes()
+    await passar(quase)
+    assert.equal(await certa(), 'bloqueado')
+    await passar(resto)
+  }
+  // Tentar durante o bloqueio nao o prolonga, e acertar limpa o historico.
+  assert.equal(await certa(), 'verificado')
+  assert.equal((await banco.pool.query('SELECT 1 FROM atendimento.erros_cpf')).rowCount, 0)
+})
+
+test('errar duas vezes e esperar nao escapa do bloqueio', async () => {
+  await tentar(await nova(), ERRADA)
+  await tentar(await nova(), ERRADA)
+  await passar('1 hour')
+  assert.equal((await tentar(await nova(), ERRADA)).resultado, 'bloqueado')
+})
+
+test('tentativas simultaneas comecam um bloqueio so', async () => {
+  const ids = await Promise.all(Array.from({ length: 10 }, nova))
+  await Promise.all(ids.map((id) => tentar(id, ERRADA)))
+  assert.equal((await banco.pool.query('SELECT bloqueios FROM atendimento.erros_cpf')).rows[0].bloqueios, 1)
 })
 
 test('reenvio da mesma tentativa conta uma vez, junto ou depois', async () => {

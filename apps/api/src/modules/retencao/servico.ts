@@ -38,8 +38,8 @@ export async function apagarAntigos(pool: pg.Pool, prazos: Prazos) {
 
   await pool.query(`DELETE FROM atendimento.documentos WHERE ${antes('criado_em')}`, [prazos.conversasDias])
   await pool.query(`DELETE FROM atendimento.acordos WHERE estado IN ('proposta', 'expirado', 'recusado') AND ${antes('criado_em')}`, [prazos.conversasDias])
-  // Erros de identificacao so contam por minutos.
-  await pool.query("DELETE FROM atendimento.erros_cpf WHERE atualizado_em < now() - interval '1 day'")
+  // Mesmo prazo em que identidade/servico.ts esquece os bloqueios anteriores de um CPF.
+  await pool.query("DELETE FROM atendimento.erros_cpf WHERE atualizado_em < now() - interval '30 days'")
   await pool.query('DELETE FROM atendimento.sessoes_painel WHERE expira_em < now()')
   return { conversas, comprovantes }
 }

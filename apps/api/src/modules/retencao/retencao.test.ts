@@ -34,7 +34,7 @@ test('apaga o que passou do prazo e guarda o resto', async () => {
   // Na fila, `ultima_atividade` para; o que vale e a ultima mensagem.
   const filaRecente = await conversa(100, 'fila', 1)
   const media = await conversa(40)
-  await banco.pool.query("INSERT INTO atendimento.erros_cpf (cpf_hash, erros, atualizado_em) VALUES ('\\x01', 3, now() - interval '2 days'), ('\\x02', 3, now())")
+  await banco.pool.query("INSERT INTO atendimento.erros_cpf (cpf_hash, erros, atualizado_em) VALUES ('\\x01', 3, now() - interval '31 days'), ('\\x02', 3, now())")
 
   // 1 imagem vai junto com a conversa antiga; as da pendente e da media passaram dos 30 dias.
   assert.deepEqual(await apagarAntigos(banco.pool, PRAZOS), { conversas: 1, comprovantes: 2 })

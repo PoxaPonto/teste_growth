@@ -5,7 +5,15 @@ import { ErroErp, type Associado, type ClienteErp } from '../../erp/cliente.ts'
 import { publicar, transferirParaHumano, type Modo } from '../conversas/repositorio.ts'
 
 export const MAXIMO_ERROS = 3
-const JANELA_BLOQUEIO = '15 minutes'
+/**
+ * Duracao do 1o, 2o e demais bloqueios do mesmo CPF. Com um bloqueio fixo de 15 minutos, daria para
+ * testar centenas de datas de nascimento por dia.
+ */
+const DURACOES = ['15 minutes', '1 hour', '24 hours']
+/** Erros sem bloqueio somem depois disto. Curto demais, bastaria errar duas vezes e esperar. */
+const VALIDADE_ERROS = '24 hours'
+/** Sem erros por este tempo, o proximo bloqueio volta a ser o mais curto. Igual ao prazo em retencao. */
+const VALIDADE_BLOQUEIOS = '30 days'
 
 export type ResultadoIdentidade =
   | { resultado: 'verificado'; nome: string; associadoId: number }
@@ -44,6 +52,11 @@ export function criarServicoIdentidade(pool: pg.Pool, erp: Pick<ClienteErp, 'bus
     [t.conversaId, t.tentativaId, JSON.stringify(r)])
 
   async function bloquear(tx: pg.PoolClient, t: Tentativa): Promise<ResultadoIdentidade> {
+    // Tentativas simultaneas chegam aqui juntas: so a primeira comeca o bloqueio.
+    await tx.query(
+      `UPDATE atendimento.erros_cpf SET bloqueios = bloqueios + 1, atualizado_em = now(),
+         bloqueado_ate = now() + ($3::text[])[least(bloqueios + 1, cardinality($3::text[]))]::interval
+       WHERE cpf_hash = $1 AND erros >= $2 AND bloqueado_ate IS NULL`, [hashCpf(t.cpf), MAXIMO_ERROS, DURACOES])
     await transferirParaHumano(tx, t.conversaId, 'verificacao_bloqueada', t.cpf)
     const r = { resultado: 'bloqueado' } as const
     await guardar(tx, t, r)
@@ -68,8 +81,11 @@ export function criarServicoIdentidade(pool: pg.Pool, erp: Pick<ClienteErp, 'bus
     const { rows: [cpf] } = await tx.query<{ erros: number }>(
       `INSERT INTO atendimento.erros_cpf AS e (cpf_hash) VALUES ($1)
        ON CONFLICT (cpf_hash) DO UPDATE SET
-         erros = CASE WHEN e.atualizado_em < now() - $2::interval THEN 0 ELSE e.erros END
-       RETURNING erros`, [hashCpf(t.cpf), JANELA_BLOQUEIO])
+         erros = CASE WHEN e.bloqueado_ate <= now() OR (e.bloqueado_ate IS NULL AND e.atualizado_em < now() - $2::interval)
+           THEN 0 ELSE e.erros END,
+         bloqueios = CASE WHEN e.atualizado_em < now() - $3::interval THEN 0 ELSE e.bloqueios END,
+         bloqueado_ate = CASE WHEN e.bloqueado_ate > now() THEN e.bloqueado_ate END
+       RETURNING erros`, [hashCpf(t.cpf), VALIDADE_ERROS, VALIDADE_BLOQUEIOS])
     if (cpf!.erros >= MAXIMO_ERROS || conversa.erros_identidade >= MAXIMO_ERROS) return bloquear(tx, t)
     await somarErro(tx, t, 1)
     return null

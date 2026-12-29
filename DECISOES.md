@@ -356,7 +356,7 @@ O comando `npm run eval` mede resultado, tokens, custo e latência. Critério pa
 - Pelo menos 90% nos demais.
 - Até R$ 0,10 por conversa resolvida e p95 de até 8 s.
 
-**Atinge hoje?** Não. Os 10 casos críticos passaram, mas faltam os demais casos, e o p95 variou de 8,4 s a 5,6 s entre rodadas. Detalhes em [EVALS.md](EVALS.md).
+**Atinge hoje?** Não. Na última rodada, os 24 casos críticos e os 15 demais passaram, e o custo ficou bem abaixo do limite. Mas o p95 foi de 11,5 s, e o modelo de produção ainda não foi testado. Detalhes em [EVALS.md](EVALS.md).
 
 ### Por quê
 

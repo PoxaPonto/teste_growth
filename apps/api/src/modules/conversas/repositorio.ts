@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type pg from 'pg'
+import { emTransacao } from '../../db/transacao.ts'
 
 export type Banco = pg.Pool | pg.PoolClient
 export type Modo = 'identificacao' | 'bot' | 'fila' | 'humano' | 'encerrada'
@@ -60,4 +61,14 @@ export async function transferirParaHumano(tx: pg.PoolClient, conversaId: string
   await tx.query('UPDATE atendimento.mensagens SET processada_em = now() WHERE conversa_id = $1 AND processada_em IS NULL', [conversaId])
   await publicar(tx, conversaId, 'sistema', `${AVISO_FILA[motivo]} Você pode continuar escrevendo aqui enquanto espera.`)
   return true
+}
+
+export function encerrarPeloAssociado(pool: pg.Pool, conversaId: string) {
+  return emTransacao(pool, async (tx) => {
+    const { rowCount } = await tx.query(
+      `UPDATE atendimento.conversas SET modo = 'encerrada', ultima_atividade = now(),
+         pendente_desde = NULL, processar_em = NULL, lease_token = NULL, lease_ate = NULL
+       WHERE id = $1 AND modo <> 'encerrada'`, [conversaId])
+    if (rowCount) await publicar(tx, conversaId, 'sistema', 'Conversa encerrada. Obrigado pelo contato!')
+  })
 }

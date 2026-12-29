@@ -4,7 +4,44 @@
   "cambio_obs": "Suposicao conservadora; a imprensa indicava cerca de R$ 5,64 em 23/12/2026.",
   "recomendado": "gpt-6-luna",
   "usd_por_milhao": {
-    "gpt-6-luna": { "entrada": 0.10, "cache": 0.01, "saida": 0.50, "fonte": "https://developers.openai.com/api/docs/pricing" },
-    "gemini-3.5-flash-lite": { "entrada": 0.30, "cache": 0.30, "saida": 2.50, "fonte": "https://ai.google.dev/gemini-api/docs/pricing" }
+    "gpt-6-luna": {
+      "entrada": 0.1,
+      "cache": 0.01,
+      "saida": 0.5,
+      "fonte": "https://developers.openai.com/api/docs/pricing"
+    },
+    "gemini-3.5-flash-lite": {
+      "entrada": 0.3,
+      "cache": 0.3,
+      "saida": 2.5,
+      "fonte": "https://ai.google.dev/gemini-api/docs/pricing"
+    },
+    "claude-haiku-5-5": {
+      "entrada": 0.1,
+      "cache": 0.1,
+      "saida": 0.5,
+      "obs": "Ate 100 mil tokens por chamada. O formato da OpenAI nao usa o cache da Anthropic.",
+      "fonte": "https://platform.claude.com/docs/en/about-claude/pricing"
+    },
+    "openai/gpt-oss-20b": {
+      "entrada": 0.17,
+      "cache": 0.17,
+      "saida": 0.36,
+      "obs": "Preco no Groq.",
+      "fonte": "https://console.groq.com/docs/models"
+    },
+    "mistral-small-latest": {
+      "entrada": 0.15,
+      "cache": 0.15,
+      "saida": 0.6,
+      "fonte": "https://docs.mistral.ai/models/mistral-small-4-0-26-03"
+    },
+    "deepseek-flash": {
+      "entrada": 0.3,
+      "cache": 0.006,
+      "saida": 1.2,
+      "obs": "Preco no horario de pico; fora dele e metade.",
+      "fonte": "https://api-docs.deepseek.com/quick_start/pricing/"
+    }
   }
 }

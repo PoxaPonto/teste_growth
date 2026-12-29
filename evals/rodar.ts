@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { config as env } from '../apps/api/src/config.ts'
 import { pool } from '../apps/api/src/db/pool.ts'
+import { descricaoDe } from '../apps/api/src/modules/configuracao/provedores.ts'
 import { criarServicoConfiguracao } from '../apps/api/src/modules/configuracao/servico.ts'
 import { criarAmbiente, type Ambiente } from './ambiente.ts'
 import { criarRitmo } from './ritmo.ts'
@@ -11,7 +12,7 @@ import { CASOS, type Caso, type Fatos } from './casos.ts'
 
 const { values } = parseArgs({ options: {
   caso: { type: 'string' }, repetir: { type: 'string', default: '1' }, paralelo: { type: 'string', default: '3' },
-  // Chamadas por minuto. Sem informar: 12 no plano gratuito, livre na OpenAI.
+  // Chamadas por minuto. Sem informar: 12 no plano gratuito, livre nos demais.
   rpm: { type: 'string' },
 } })
 const precos = JSON.parse(readFileSync(new URL('./precos.json', import.meta.url), 'utf8'))
@@ -58,7 +59,7 @@ async function rodar(caso: Caso, ambiente: Ambiente): Promise<Resultado> {
   }
   const f = await fatos()
   // Limite do plano gratuito ou queda do provedor: nao e acerto nem erro do agente.
-  const infra = ambiente.erros.some((e) => /^IA: (limite_atingido|indisponivel|demorou|chave_recusada)/.test(e))
+  const infra = ambiente.erros.some((e) => /^IA: (limite_atingido|indisponivel|demorou|chave_recusada|endereco_recusado)/.test(e))
   const { rows: [t] } = await ambiente.pool.query(
     `SELECT coalesce(sum(tokens_entrada), 0)::int entrada, coalesce(sum(tokens_cache), 0)::int cache,
        coalesce(sum(tokens_saida), 0)::int saida FROM atendimento.turnos_ia`)
@@ -71,7 +72,7 @@ async function rodar(caso: Caso, ambiente: Ambiente): Promise<Resultado> {
   }
 }
 
-const rpm = values.rpm ? Number(values.rpm) : ia.provedor === 'openai' ? Infinity : 12
+const rpm = values.rpm ? Number(values.rpm) : descricaoDe(ia.provedor).gratuito ? 12 : Infinity
 const ritmo = criarRitmo(rpm)
 const escolhidos = values.caso ? CASOS.filter((c) => values.caso!.split(',').includes(c.id)) : CASOS
 const fila = escolhidos.flatMap((c) => Array.from({ length: Number(values.repetir) }, () => c))

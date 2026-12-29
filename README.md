@@ -6,7 +6,7 @@ Stack: React, Node.js + TypeScript e PostgreSQL. PDF e dados são fictícios.
 
 ## Como rodar
 
-Precisa de Node.js 22+ e do Docker aberto.
+Precisa de Git, Node.js 22.12 ou mais novo e do Docker aberto. As portas 5173, 3001, 3002 e 5434 precisam estar livres.
 
 ```bash
 git clone https://github.com/PoxaPonto/teste_growth.git
@@ -43,6 +43,8 @@ OpenAI, Anthropic, Google Gemini, Groq, OpenRouter, Mistral e DeepSeek. **Outra 
 
 Só o Gemini foi testado com chave de verdade.
 
+Para avaliar, sugiro `gpt-6-luna` (OpenAI) ou `claude-haiku-5-5` (Anthropic). Pela documentação da OpenAI, `gpt-6-astra` e `gpt-6.1-sol` não aceitam ferramentas no formato Chat Completions, então não funcionam aqui.
+
 ## Avaliar o agente
 
 ```bash
@@ -50,6 +52,24 @@ npm run eval
 ```
 
 Usa a IA cadastrada na tela de configuração. Detalhes e último resultado em [EVALS.md](EVALS.md).
+
+Uma rodada tem 39 conversas. No plano gratuito do Gemini, ela leva alguns minutos e usa boa parte das 500 chamadas do dia. Os testes de código não usam IA:
+
+```bash
+npm test
+```
+
+## Se algo der errado
+
+| Problema | O que fazer |
+|---|---|
+| "O Docker nao respondeu" | Abra o Docker, espere iniciar e rode `npm run setup` de novo |
+| Erro de senha do banco, com o projeto já instalado em outra pasta | `docker compose down -v` apaga o banco antigo e os dados dele. Depois, `npm run setup` |
+| Porta em uso | Feche o programa que usa a porta e rode `npm start` de novo |
+| Esqueci as senhas do painel | Rode `npm run setup` de novo. Ele mostra as senhas e mantém os dados |
+| O bot passa tudo para um atendente | Falta configurar a IA, ou a cota acabou. Use **Testar conexão** em `/admin` |
+
+Para parar, use `Ctrl+C`. Para desligar também o banco, sem apagar os dados: `docker compose stop`.
 
 ## Estrutura
 

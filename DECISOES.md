@@ -80,6 +80,22 @@ Um único backend, dividido em módulos com responsabilidades separadas.
 - O ERP simulado roda em processo separado, e a API só fala com ele por HTTP.
 - O canal de entrada fica separado do agente, para permitir outros canais no futuro.
 
+**Escala: onde estão os gargalos**
+
+Conta para o pior caso, com premissas minhas: 4 mil atendimentos por dia, pico de 5 vezes, 12 horas de operação e 3 respostas do bot por conversa. São cerca de 83 respostas por minuto. Cobrança é uns 30% disso. Nada aqui foi testado com carga.
+
+| Ponto | Hoje | O que acontece ao crescer |
+|---|---|---|
+| ERP | 3 s por valor atualizado, até 5 consultas juntas por associado | É o primeiro gargalo. Precisa de um limite global de chamadas, que ainda não existe |
+| Respostas do bot | 10 ao mesmo tempo por processo; com 5 s cada, cerca de 120 por minuto | Cabe no pico, com pouca folga. A fila no banco aceita mais processos |
+| Consulta periódica do chat | Uma requisição a cada 2 s por conversa aberta | Trocar por envio do servidor (SSE) |
+| Limite por IP | 300 requisições por minuto | Celulares podem dividir o mesmo IP, e cerca de 10 conversas juntas já o atingem. Precisa ser por sessão |
+| Memória do processo | Limite de requisições e dívida adiantada | Não são compartilhados entre processos. O primeiro precisa ir para um lugar comum |
+| Comprovantes | Guardados no PostgreSQL | Mover para armazenamento de arquivos |
+| Provedor de IA | Limite de chamadas da conta | Contratar limite para o pico |
+
+Os 120 mil associados pesam pouco no nosso banco: as buscas são por associado e têm índice.
+
 ### Por quê
 
 _A preencher._

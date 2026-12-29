@@ -5,9 +5,10 @@ import { Mensagens } from '../comum/Mensagens.tsx'
 import { Placa } from '../comum/Placa.tsx'
 import type { Mensagem, Modo } from '../comum/tipos.ts'
 import { usarConsulta } from '../comum/usarConsulta.ts'
+import { usarAviso } from './aviso.ts'
 
 const API = '/api/atendente/conversas'
-interface Item { id: string; modo: Modo; motivo: string; na_fila_desde: string; nome: string | null; verificada: boolean; ultima_mensagem: string | null }
+interface Item { id: string; modo: Modo; motivo: string; na_fila_desde: string; nome: string | null; verificada: boolean; ultima_mensagem: string | null; sem_resposta: number; ultima_do_associado: number }
 interface Acordo { id: string; estado: string; total: number; entrada: number; parcelas: number[]; erp_acordo_id: number | null }
 interface Aberta {
   id: string; modo: Modo; motivo: string; na_fila_desde: string; nome: string | null; verificada: boolean
@@ -46,15 +47,17 @@ export function Atendimento({ sair }: { sair: () => void }) {
   useEffect(() => { if (lista.erro instanceof ErroApi && lista.erro.status === 401) sair() }, [lista.erro])
   const fila = lista.dado?.filter((i) => i.modo === 'fila') ?? []
   const meus = lista.dado?.filter((i) => i.modo === 'humano') ?? []
+  const aviso = usarAviso(lista.dado, aberta)
   const grupo = (titulo: string, itens: Item[], vazio: string) => (
     <section>
       <h2>{titulo} <span>{itens.length}</span></h2>
       {!itens.length && <p className="ajuda">{vazio}</p>}
       <ul>{itens.map((i) => (
         <li key={i.id}>
-          <button className={`item ${i.motivo}`} aria-current={aberta === i.id} onClick={() => setAberta(i.id)}>
+          <button className={`item ${i.motivo} ${i.sem_resposta ? 'nova' : ''}`} aria-current={aberta === i.id} onClick={() => setAberta(i.id)}>
             <b>{i.nome ?? 'Não verificado'}</b><time>{espera(i.na_fila_desde)}</time>
             <span>{motivo(i.motivo)[0]}</span>
+            {i.sem_resposta > 0 && <em>{i.sem_resposta === 1 ? '1 mensagem sem resposta' : `${i.sem_resposta} mensagens sem resposta`}</em>}
             {i.ultima_mensagem && <small>{i.ultima_mensagem}</small>}
           </button>
         </li>
@@ -65,6 +68,7 @@ export function Atendimento({ sair }: { sair: () => void }) {
     <main className={`painel ${aberta ? 'com-conversa' : ''}`}>
       <nav className="fila" aria-label="Conversas">
         <header className="barra"><h1>Atendimento</h1><button className="botao discreto" onClick={sair}>Sair</button></header>
+        <button type="button" className="som" aria-pressed={aviso.ligado} onClick={aviso.alternar}>{aviso.ligado ? 'Som ligado' : 'Som desligado'}</button>
         {lista.erro !== null && <p className="faixa-erro" role="alert">Sem conexão. Tentando de novo…</p>}
         {lista.dado && <>
           {grupo('Na fila', fila, 'Ninguém esperando.')}

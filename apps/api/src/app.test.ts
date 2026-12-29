@@ -269,9 +269,16 @@ test('atendimento completo: fila, assumir uma vez, responder, encerrar', async (
   await atendente.chamar('POST', `${url}/mensagens`, msg)
   await atendente.chamar('POST', `${url}/mensagens`, msg)
   await a.post('/mensagens', { id: randomUUID(), texto: 'oi Ana' })
+  // O painel destaca quem espera resposta, e o destaque some quando o atendente responde.
+  const naLista = async () => (await atendente.chamar('GET', LISTA)).json()[0]
+  const esperando = await naLista()
+  assert.equal(esperando.sem_resposta, 1)
+  assert.ok(esperando.ultima_do_associado > 0)
+  await atendente.chamar('POST', `${url}/mensagens`, { id: randomUUID(), texto: 'Pode falar.' })
+  assert.equal((await naLista()).sem_resposta, 0)
   const visto = (await a.get()).json()
   assert.equal(visto.modo, 'humano')
-  assert.equal(visto.mensagens.filter((m: { autor: string }) => m.autor === 'atendente').length, 1)
+  assert.equal(visto.mensagens.filter((m: { autor: string }) => m.autor === 'atendente').length, 2)
   assert.equal((await atendente.chamar('POST', `${url}/encerrar`)).statusCode, 200)
   assert.equal((await a.get()).json().modo, 'encerrada')
   assert.equal((await atendente.chamar('GET', LISTA)).json().length, 0)

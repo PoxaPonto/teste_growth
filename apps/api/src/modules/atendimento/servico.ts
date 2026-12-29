@@ -26,11 +26,17 @@ export function criarServicoAtendimento(pool: pg.Pool) {
     async listar() {
       const { rows } = await pool.query(
         `SELECT c.id, c.modo, c.motivo_fila AS motivo, c.na_fila_desde, c.associado_nome AS nome,
-           c.verificada_em IS NOT NULL AS verificada, m.texto AS ultima_mensagem, m.autor AS ultimo_autor
+           c.verificada_em IS NOT NULL AS verificada, m.texto AS ultima_mensagem, s.sem_resposta, s.ultima_do_associado
          FROM atendimento.conversas c
          LEFT JOIN LATERAL (
            SELECT texto, autor FROM atendimento.mensagens
            WHERE conversa_id = c.id AND autor <> 'sistema' ORDER BY id DESC LIMIT 1) m ON true
+         -- O que o associado escreveu desde a ultima resposta de um atendente.
+         CROSS JOIN LATERAL (
+           SELECT count(*) FILTER (WHERE criada_em > c.na_fila_desde)::int AS sem_resposta, coalesce(max(id), 0) AS ultima_do_associado
+           FROM atendimento.mensagens
+           WHERE conversa_id = c.id AND autor = 'associado' AND id > coalesce((
+             SELECT max(id) FROM atendimento.mensagens WHERE conversa_id = c.id AND autor = 'atendente'), 0)) s
          WHERE c.modo IN ('fila', 'humano')
          -- Acidente primeiro; depois, quem espera ha mais tempo.
          ORDER BY c.modo = 'humano', c.motivo_fila = 'sinistro' DESC, c.na_fila_desde

@@ -126,3 +126,5 @@ Modelo: gemini/gemini-3.5-flash-lite. Data: 29/12/2026, 00:12:24. Commit: f54fc8
 ### Limite do plano gratuito
 
 Na primeira rodada, 2 de 10 casos pararam no limite por minuto do Gemini. O programa passou a fazer no máximo 12 chamadas por minuto e desconta essa espera da latência.
+
+**A última rodada parou no limite do dia.** Depois da tabela acima entraram os avisos do painel, a tela de métricas, os limites de chamadas e a limpeza de dados. Ao repetir os 39 casos, o Gemini gratuito chegou às 500 chamadas do dia. Com esse código, 16 casos passaram e nenhum falhou por erro do agente. Os outros 23 ainda precisam ser repetidos. O C12 aparece nesse grupo: ficou sem resposta quando a cota acabou.

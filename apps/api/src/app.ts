@@ -12,6 +12,7 @@ import { criarServicoCobranca } from './modules/cobranca/servico.ts'
 import { rotasDeConfiguracao } from './modules/configuracao/rotas.ts'
 import { criarServicoConfiguracao } from './modules/configuracao/servico.ts'
 import { rotasDoAssociado } from './modules/conversas/rotas.ts'
+import { rotasDeDemonstracao } from './modules/demonstracao/rotas.ts'
 import { criarIdentificacaoNoChat } from './modules/identidade/conversa.ts'
 import { criarServicoIdentidade } from './modules/identidade/servico.ts'
 import { criarSessaoPainel, type Papel } from './modules/painel/sessao.ts'
@@ -22,6 +23,8 @@ interface Dependencias {
   chaveMestra: string
   senhas: Record<Papel, string>
   logger?: FastifyServerOptions['logger']
+  /** URL do simulador. Ausente: a area de teste nao existe. */
+  demonstracao?: string | undefined
 }
 
 /** Servicos compartilhados pela API, pelo agente e pelos evals. */
@@ -40,7 +43,7 @@ export function criarServicos({ pool, erp, chaveMestra, aoFalhar }: Pick<Depende
 }
 export type Servicos = ReturnType<typeof criarServicos>
 
-export async function criarApp({ pool, senhas, servicos, logger = false }: Pick<Dependencias, 'pool' | 'senhas' | 'logger'> & { servicos: Servicos }) {
+export async function criarApp({ pool, senhas, servicos, logger = false, demonstracao }: Pick<Dependencias, 'pool' | 'senhas' | 'logger' | 'demonstracao'> & { servicos: Servicos }) {
   const app = Fastify({ logger, bodyLimit: 16 * 1024 })
 
   app.setErrorHandler((erro, req, resposta) => {
@@ -72,6 +75,7 @@ export async function criarApp({ pool, senhas, servicos, logger = false }: Pick<
   sessao.rotas(app)
   rotasDoAtendente(app, pool, servicos.cobranca, sessao)
   rotasDeConfiguracao(app, servicos.configuracao, sessao)
+  if (demonstracao) rotasDeDemonstracao(app, pool, demonstracao)
   rotasDoAssociado(app, { pool, ...servicos })
   return app
 }

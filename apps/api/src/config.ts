@@ -4,6 +4,8 @@ const esquema = z.object({
   DATABASE_URL: z.string().min(1),
   API_PORT: z.coerce.number().default(3001),
   ERP_URL: z.url(),
+  /** Mostra os dados ficticios de teste ao lado do chat. Nunca ligar com um ERP de verdade. */
+  MODO_DEMONSTRACAO: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   MASTER_KEY: z.string().regex(/^[0-9a-f]{64}$/i),
   ATENDENTE_SENHA: z.string().min(8),
   ADMIN_SENHA: z.string().min(8),

@@ -16,6 +16,7 @@ if (!existsSync(arquivoEnv)) {
     'API_PORT=3001',
     'ERP_PORT=3002',
     'ERP_URL=http://127.0.0.1:3002',
+    'MODO_DEMONSTRACAO=true',
     `MASTER_KEY=${randomBytes(32).toString('hex')}`,
     `ATENDENTE_SENHA=${randomBytes(6).toString('hex')}`,
     `ADMIN_SENHA=${randomBytes(6).toString('hex')}`,

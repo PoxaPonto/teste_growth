@@ -11,7 +11,7 @@ const servicos = criarServicos({
   aoFalhar: (erro) => app.log.error({ err: erro }, 'falha ao confirmar identidade'),
 })
 const app = await criarApp({
-  pool, servicos, logger: true,
+  pool, servicos, logger: true, demonstracao: config.MODO_DEMONSTRACAO ? config.ERP_URL : undefined,
   senhas: { atendente: config.ATENDENTE_SENHA, admin: config.ADMIN_SENHA },
 })
 

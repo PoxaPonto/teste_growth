@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { after, before, test } from 'node:test'
 import type { FastifyInstance } from 'fastify'
 import { criarApp, criarServicos } from './app.ts'
@@ -272,4 +275,32 @@ test('atendente resolve acordo incerto depois de conferir no ERP', async () => {
   assert.equal((await atendente.chamar('POST', url, { erp_acordo_id: 5 })).statusCode, 200)
   assert.equal((await atendente.chamar('POST', url, { erp_acordo_id: null })).statusCode, 409)
   assert.equal((await atendente.chamar('GET', `${LISTA}/${c.id}`)).json().acordos[0].estado, 'criado')
+})
+
+test('dados de teste: desligados por padrao; ligados, listam e recomecam sem apagar a IA', async () => {
+  assert.equal((await app.inject({ method: 'GET', url: '/api/demonstracao' })).statusCode, 404)
+  const pedidos: string[] = []
+  const simulador = createServer((req, r) => {
+    pedidos.push(`${req.method} ${req.url}`)
+    r.setHeader('content-type', 'application/json')
+    r.end(JSON.stringify(req.method === 'GET' ? [{ nome: 'Marcos', cpf: '1', nascimento: '1985-03-14', cenario: 'c', frase: 'f', email: 'x' }] : { ok: true }))
+  }).listen(0, '127.0.0.1')
+  await once(simulador, 'listening')
+  const servicos = criarServicos({ pool: banco.pool, erp: criarClienteErp('http://127.0.0.1:1'), chaveMestra: 'ab'.repeat(32) })
+  const demo = await criarApp({
+    pool: banco.pool, servicos, senhas: { atendente: 'senha-atendente', admin: 'senha-admin' },
+    demonstracao: `http://127.0.0.1:${(simulador.address() as AddressInfo).port}`,
+  })
+  try {
+    assert.deepEqual((await demo.inject({ method: 'GET', url: '/api/demonstracao' })).json().associados, [{ nome: 'Marcos', cpf: '1', nascimento: '1985-03-14', cenario: 'c', frase: 'f' }])
+    const url = '/api/demonstracao/recomecar'
+    assert.equal((await demo.inject({ method: 'POST', url, payload: {} })).statusCode, 400)
+    assert.equal((await demo.inject({ method: 'POST', url, payload: { confirmar: true } })).statusCode, 200)
+    assert.ok(pedidos.includes('POST /_simulador/reiniciar'))
+    const conta = async (t: string) => (await banco.pool.query(`SELECT count(*)::int n FROM atendimento.${t}`)).rows[0].n
+    assert.deepEqual([await conta('conversas'), await conta('acordos'), await conta('config_ia')], [0, 0, 1])
+  } finally {
+    await demo.close()
+    simulador.close()
+  }
 })

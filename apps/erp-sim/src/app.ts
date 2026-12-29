@@ -7,7 +7,7 @@ import { hoje, somarDias, somarMeses } from './datas.ts'
 import { calcularEncargos } from './encargos.ts'
 import { gerarLinhaDigitavel } from './linha-digitavel.ts'
 import { gerarPdf } from './pdf.ts'
-import { semear } from './seed.ts'
+import { ASSOCIADOS, semear } from './seed.ts'
 
 interface Opcoes {
   comportamento?: Partial<Comportamento>
@@ -188,6 +188,8 @@ export function criarApp(pool: pg.Pool, opcoes: Opcoes) {
     comportamento = { ...comportamento, ...esquemaComportamento.partial().parse(req.body) }
     return comportamento
   })
+  app.get('/_simulador/associados', async () =>
+    ASSOCIADOS.map(({ nome, cpf, nascimento, cenario, frase }) => ({ nome, cpf, nascimento, cenario, frase })))
   app.post('/_simulador/reiniciar', async () => {
     await semear(pool)
     comportamento = { ...inicial }

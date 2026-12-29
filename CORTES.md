@@ -23,6 +23,7 @@ O que ficou de fora, em ordem de prioridade, e o risco de cada corte em produç�
 | 17 | Atendente devolver a conversa ao bot ou enviar a 2ª via pelo painel | O atendente precisa usar o ERP para mandar o boleto |
 | 18 | Senha entre a API e o ERP. O simulador só atende na própria máquina | Se o ERP ficasse acessível pela rede, qualquer um poderia consultar dados e dar baixa em boletos |
 | 19 | Servidor de produção para as telas. Hoje elas rodam no servidor de desenvolvimento do Vite | O código-fonte fica visível. A versão compilada já funciona, mas falta publicá-la com HTTPS |
+| 20 | Integração com a Responses API da OpenAI. Modelos como `gpt-6-astra` e `gpt-6.1-sol` só aceitam ferramentas por ela | Não dá para usar esses modelos. Os econômicos, como o `gpt-6-luna`, usam o formato atual |
 
 ## Cortes que entraram depois
 

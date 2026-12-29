@@ -23,6 +23,24 @@ Chatbot de cobrança e autoatendimento para associados.
 
 ## Base. Arquitetura
 
+### Experiência visual e interface
+
+A interface foi desenvolvida de forma simplificada, priorizando a funcionalidade, a organização das informações e a usabilidade. Devido ao prazo bastante limitado, de poucas horas para o desenvolvimento, não foi possível investir em uma identidade visual própria, animações, transições elaboradas ou refinamentos visuais mais detalhados.
+A proposta foi entregar uma aplicação funcional e fácil de utilizar, deixando o refinamento visual e as melhorias de experiência do usuário para uma próxima etapa.
+
+### Opções consideradas
+
+1. Priorizar a identidade visual e o refinamento do frontend, deixando parte do backend em segundo plano.
+2. Priorizar o backend e as funcionalidades, mantendo o frontend simples e funcional.
+
+### Escolha
+
+Escolhi a segunda opção, priorizando as funcionalidades e o funcionamento do sistema devido ao prazo de poucas horas para desenvolvimento.
+
+### O que faria com mais tempo
+
+Criaria uma identidade visual própria, com logotipo, paleta de cores e componentes personalizados, além de aprimorar a interface e a experiência do usuário.
+
 ### Contexto
 
 - O prazo é de uma noite, com uma pessoa responsável pelo projeto.

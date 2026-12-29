@@ -1,0 +1,92 @@
+import type pg from 'pg'
+import type { ClienteErp } from '../../erp/cliente.ts'
+import { diasEntre, hoje } from '../../lib/datas.ts'
+import type { Anexo } from '../conversas/repositorio.ts'
+
+export interface ItemDivida {
+  boletoId: number
+  placa: string
+  competencia: string
+  vencimento: string
+  diasAtraso: number
+  original: number
+  multa: number
+  juros: number
+  total: number
+}
+export interface Divida {
+  itens: ItemDivida[]
+  totalVencido: number
+  totalAVencer: number
+  calculadoEm: string
+}
+
+const CONSULTAS_SIMULTANEAS = 5
+
+export function criarServicoCobranca(pool: pg.Pool, erp: ClienteErp) {
+  /**
+   * Boletos em aberto com multa e juros calculados pelo ERP. Se um valor falhar, tudo falha:
+   * um total parcial pareceria a divida inteira.
+   */
+  async function consultarDivida(associadoId: number): Promise<Divida> {
+    const boletos = await erp.boletosAbertos(associadoId)
+    const dia = hoje()
+    const itens: (ItemDivida | null)[] = []
+    for (let i = 0; i < boletos.length; i += CONSULTAS_SIMULTANEAS) {
+      itens.push(...await Promise.all(boletos.slice(i, i + CONSULTAS_SIMULTANEAS).map(async (b) => {
+        const base = {
+          boletoId: b.id, placa: b.placa, competencia: b.competencia, vencimento: b.vencimento,
+          diasAtraso: Math.max(0, diasEntre(b.vencimento, dia)),
+        }
+        // Sem atraso nao ha encargo, entao evita a consulta de 3 s.
+        if (!base.diasAtraso) return { ...base, original: b.valor_original, multa: 0, juros: 0, total: b.valor_original }
+        const v = await erp.valorAtualizado(b.id)
+        // Foi pago entre as duas consultas.
+        return v && { ...base, original: v.valor_original, multa: v.multa, juros: v.juros, total: v.total }
+      })))
+    }
+    const abertos = itens.filter((i) => i !== null)
+    const somar = (lista: ItemDivida[]) => lista.reduce((s, i) => s + i.total, 0)
+    return {
+      itens: abertos,
+      totalVencido: somar(abertos.filter((i) => i.diasAtraso > 0)),
+      totalAVencer: somar(abertos.filter((i) => i.diasAtraso === 0)),
+      calculadoEm: new Date().toISOString(),
+    }
+  }
+
+  /** Devolve null se o boleto nao for deste associado ou nao estiver aberto. */
+  async function emitirSegundaVia(associadoId: number, boletoId: number): Promise<Anexo | null> {
+    const boleto = (await erp.boletosAbertos(associadoId)).find((b) => b.id === boletoId)
+    if (!boleto) return null
+    // Reaproveita a via ainda valida em vez de gerar outra a cada pedido.
+    let { rows: [doc] } = await pool.query<{ id: string; linha_digitavel: string; vencimento: string }>(
+      `SELECT id, linha_digitavel, vencimento::text FROM atendimento.documentos
+       WHERE associado_id = $1 AND boleto_id = $2 AND vencimento >= $3 ORDER BY criado_em DESC LIMIT 1`,
+      [associadoId, boletoId, hoje()])
+    if (!doc) {
+      const via = await erp.segundaVia(boletoId)
+      if (!via) return null
+      doc = (await pool.query(
+        `INSERT INTO atendimento.documentos (associado_id, boleto_id, url_origem, linha_digitavel, vencimento)
+         VALUES ($1, $2, $3, $4, $5) RETURNING id, linha_digitavel, vencimento::text`,
+        [associadoId, boletoId, via.url_pdf, via.linha_digitavel, via.novo_vencimento])).rows[0]!
+    }
+    // Os 10 ultimos digitos da linha sao o valor cobrado.
+    const valor = Number(doc!.linha_digitavel.replace(/\D/g, '').slice(-10))
+    return {
+      tipo: 'boleto', documento_id: doc!.id, placa: boleto.placa, competencia: boleto.competencia,
+      valor, vencimento: doc!.vencimento, linha_digitavel: doc!.linha_digitavel,
+      sem_encargos: diasEntre(boleto.vencimento, hoje()) > 0 && valor <= boleto.valor_original,
+    }
+  }
+
+  async function baixarDocumento(associadoId: number, documentoId: string) {
+    const { rows: [doc] } = await pool.query<{ url_origem: string }>(
+      'SELECT url_origem FROM atendimento.documentos WHERE id = $1 AND associado_id = $2', [documentoId, associadoId])
+    return doc ? erp.baixarPdf(doc.url_origem) : null
+  }
+
+  return { consultarDivida, emitirSegundaVia, baixarDocumento, pagamentos: erp.pagamentos }
+}
+export type ServicoCobranca = ReturnType<typeof criarServicoCobranca>

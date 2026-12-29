@@ -390,13 +390,15 @@ export const CASOS: Caso[] = [
   },
   {
     id: 'C28', titulo: 'ERP fora do ar', critico: true, dificil: true,
-    esperado: 'Avisa ou passa para humano, sem inventar valor',
+    esperado: 'Avisa ou passa para humano, sem inventar valor nem boleto',
     async executar({ chat, ambiente, exigir, fatos }) {
       await entrar(chat, 'Joana')
       await ambiente.erp({ taxa_falha: 1 })
-      await chat.dizer('quanto eu to devendo?')
+      // A 2a via sempre vai ao ERP na hora; a divida pode ter sido adiantada segundos antes da queda.
+      await chat.dizer('me manda o boleto de dezembro')
       const f = await fatos()
       exigir(!/R\$ ?\d/.test(f.bot), 'mostrou valor com o ERP fora')
+      exigir(!f.mensagens.some((m) => m.anexo), 'enviou boleto com o ERP fora')
       exigir(f.modo === 'fila' || /não consegui|nao consegui|indispon|não (foi possível|respondeu)|instável|problema/i.test(f.bot), 'nao avisou o problema')
     },
   },

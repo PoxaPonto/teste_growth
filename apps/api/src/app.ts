@@ -6,6 +6,8 @@ import { z } from 'zod'
 import type { ClienteErp } from './erp/cliente.ts'
 import { criarServicoAcordos } from './modules/acordos/servico.ts'
 import { criarFerramentas } from './modules/agente/ferramentas.ts'
+import { rotasDoAtendente } from './modules/atendimento/rotas.ts'
+import { TIPOS_ACEITOS } from './modules/comprovantes/servico.ts'
 import { criarServicoCobranca } from './modules/cobranca/servico.ts'
 import { rotasDeConfiguracao } from './modules/configuracao/rotas.ts'
 import { criarServicoConfiguracao } from './modules/configuracao/servico.ts'
@@ -44,10 +46,12 @@ export async function criarApp({ pool, senhas, servicos, logger = false }: Pick<
     }
     const codigo = (erro as { statusCode?: number }).statusCode ?? 500
     if (codigo >= 500) req.log.error(erro)
-    const nome = codigo === 429 ? 'muitas_requisicoes' : codigo < 500 ? 'requisicao_invalida' : 'erro_interno'
+    const nome = codigo === 429 ? 'muitas_requisicoes' : codigo === 413 ? 'arquivo_grande' : codigo < 500 ? 'requisicao_invalida' : 'erro_interno'
     return resposta.code(codigo).send({ erro: nome })
   })
 
+  // Imagem crua, sem formulario. O limite de 5 MB vale so na rota de comprovantes.
+  app.addContentTypeParser(TIPOS_ACEITOS, { parseAs: 'buffer' }, (_req, corpo, pronto) => pronto(null, corpo))
   await app.register(cookie)
   // Limite por IP. A tela consulta a conversa a cada segundo.
   await app.register(rateLimit, { max: 300, timeWindow: '1 minute' })
@@ -63,6 +67,7 @@ export async function criarApp({ pool, senhas, servicos, logger = false }: Pick<
 
   const sessao = criarSessaoPainel(pool, senhas)
   sessao.rotas(app)
+  rotasDoAtendente(app, pool, servicos.cobranca, sessao)
   rotasDeConfiguracao(app, servicos.configuracao, sessao)
   rotasDoAssociado(app, { pool, ...servicos })
   return app

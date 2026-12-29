@@ -1,0 +1,86 @@
+import type pg from 'pg'
+import { emTransacao } from '../../db/transacao.ts'
+import { encerrarConversa, publicar, type Modo } from '../conversas/repositorio.ts'
+import { listarMensagens } from '../mensagens/servico.ts'
+
+interface Detalhe {
+  id: string; modo: Modo; motivo_fila: string | null; na_fila_desde: Date | null; associado_id: number | null
+  associado_nome: string | null; verificada_em: Date | null; cpf_nao_verificado: string | null
+  veiculos: { placa: string; modelo: string }[]
+}
+
+export function criarServicoAtendimento(pool: pg.Pool) {
+  /** So conversas que passaram para humano: as que estao com o bot nao aparecem. */
+  const VISIVEL = "motivo_fila IS NOT NULL AND modo IN ('fila', 'humano', 'encerrada')"
+
+  async function detalhe(id: string) {
+    const { rows } = await pool.query<Detalhe>(
+      `SELECT id, modo, motivo_fila, na_fila_desde, associado_id, associado_nome, verificada_em, cpf_nao_verificado, veiculos
+       FROM atendimento.conversas WHERE id = $1 AND ${VISIVEL}`, [id])
+    return rows[0] ?? null
+  }
+
+  return {
+    detalhe,
+
+    async listar() {
+      const { rows } = await pool.query(
+        `SELECT c.id, c.modo, c.motivo_fila AS motivo, c.na_fila_desde, c.associado_nome AS nome,
+           c.verificada_em IS NOT NULL AS verificada, m.texto AS ultima_mensagem, m.autor AS ultimo_autor
+         FROM atendimento.conversas c
+         LEFT JOIN LATERAL (
+           SELECT texto, autor FROM atendimento.mensagens
+           WHERE conversa_id = c.id AND autor <> 'sistema' ORDER BY id DESC LIMIT 1) m ON true
+         WHERE c.modo IN ('fila', 'humano')
+         -- Acidente primeiro; depois, quem espera ha mais tempo.
+         ORDER BY c.modo = 'humano', c.motivo_fila = 'sinistro' DESC, c.na_fila_desde
+         LIMIT 100`)
+      return rows
+    },
+
+    /** Tudo o que o atendente precisa para nao perguntar de novo. */
+    async abrir(id: string) {
+      const c = await detalhe(id)
+      if (!c) return null
+      const { rows: acordos } = c.associado_id ? await pool.query(
+        `SELECT id, estado, total, entrada, parcelas, erp_acordo_id, criado_em FROM atendimento.acordos
+         WHERE associado_id = $1 AND estado <> 'expirado' ORDER BY criado_em DESC LIMIT 5`, [c.associado_id]) : { rows: [] }
+      return {
+        id: c.id, modo: c.modo, motivo: c.motivo_fila, na_fila_desde: c.na_fila_desde, nome: c.associado_nome,
+        verificada: c.verificada_em !== null, cpf_nao_verificado: c.cpf_nao_verificado, veiculos: c.veiculos,
+        acordos, mensagens: await listarMensagens(pool, id),
+      }
+    },
+
+    /** Dois atendentes clicando juntos: so um assume. */
+    assumir: (id: string) => emTransacao(pool, async (tx) => {
+      const { rowCount } = await tx.query("UPDATE atendimento.conversas SET modo = 'humano' WHERE id = $1 AND modo = 'fila'", [id])
+      if (rowCount) await publicar(tx, id, 'sistema', 'Um atendente entrou na conversa.')
+      return rowCount === 1
+    }),
+
+    responder: (id: string, clienteId: string, texto: string) => emTransacao(pool, async (tx) => {
+      const { rows } = await tx.query<{ modo: Modo }>('SELECT modo FROM atendimento.conversas WHERE id = $1 FOR UPDATE', [id])
+      if (rows[0]?.modo !== 'humano') return false
+      await tx.query(
+        `INSERT INTO atendimento.mensagens (conversa_id, autor, texto, cliente_id, processada_em)
+         VALUES ($1, 'atendente', $2, $3, now()) ON CONFLICT (conversa_id, cliente_id) DO NOTHING`, [id, texto, clienteId])
+      return true
+    }),
+
+    encerrar: async (id: string) => (await detalhe(id))?.modo === 'humano'
+      && encerrarConversa(pool, id, 'O atendente encerrou a conversa. Obrigado pelo contato!'),
+
+    /** Depois de conferir no ERP, o atendente diz se o acordo incerto existe. */
+    async resolverAcordo(conversaId: string, acordoId: string, erpAcordoId: number | null) {
+      const c = await detalhe(conversaId)
+      if (c?.modo !== 'humano' || !c.associado_id) return false
+      const { rowCount } = await pool.query(
+        `UPDATE atendimento.acordos SET estado = CASE WHEN $3::int IS NULL THEN 'recusado' ELSE 'criado' END,
+           erp_acordo_id = $3, atualizado_em = now()
+         WHERE id = $1 AND associado_id = $2 AND estado = 'incerto'`, [acordoId, c.associado_id, erpAcordoId])
+      return rowCount === 1
+    },
+  }
+}
+export type ServicoAtendimento = ReturnType<typeof criarServicoAtendimento>

@@ -27,6 +27,8 @@ async function abrir() {
   const cookies = { [name]: value }
   return {
     cookie: r.cookies[0]!,
+    imagem: async (id: string, dados: Buffer, tipo = 'image/png') =>
+      app.inject({ method: 'POST', url: `/api/conversa/comprovantes?id=${id}`, cookies, payload: dados, headers: { 'content-type': tipo } }),
     get: async (u = '') => app.inject({ method: 'GET', url: `/api/conversa${u}`, cookies }),
     post: async (u: string, payload: object = {}) => app.inject({ method: 'POST', url: `/api/conversa${u}`, cookies, payload }),
   }
@@ -56,7 +58,7 @@ test('fluxo: mensagem so depois da verificacao, e uma conversa nao ve a outra', 
   assert.equal(estado.digitando, true)
   assert.equal(estado.mensagens.length, 2)
   assert.equal((await a.get(`?depois=${estado.mensagens[0].id}`)).json().mensagens.length, 1)
-  assert.deepEqual((await b.get()).json(), { modo: 'identificacao', nome: null, digitando: false, mensagens: [] })
+  assert.deepEqual((await b.get()).json(), { modo: 'identificacao', nome: null, digitando: false, posicao: null, mensagens: [] })
 })
 
 test('CPF com digito errado nao gasta tentativa; entrada invalida devolve 400', async () => {
@@ -135,4 +137,77 @@ test('sair encerra a sessao do painel', async () => {
   const admin = await entrar('admin', 'senha-admin')
   await admin.chamar('POST', '/api/painel/sair')
   assert.equal((await admin.chamar('GET', '/api/admin/ia')).statusCode, 401)
+})
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+const LISTA = '/api/atendente/conversas'
+
+test('comprovante: grava uma vez, so aceita imagem de verdade e so o dono ve', async () => {
+  const a = await abrir()
+  assert.equal((await a.imagem(randomUUID(), PNG)).statusCode, 409)
+  await a.post('/identificacao', dados())
+  const id = randomUUID()
+  assert.equal((await a.imagem(id, PNG)).statusCode, 202)
+  assert.equal((await a.imagem(id, PNG)).statusCode, 202)
+  assert.equal((await a.imagem(randomUUID(), Buffer.from('<script>alert(1)</script>'))).statusCode, 415)
+  assert.equal((await a.imagem(randomUUID(), Buffer.concat([PNG, Buffer.alloc(5 * 1024 * 1024)]))).statusCode, 413)
+  const enviados = (await a.get()).json().mensagens.filter((m: { anexo: { tipo: string } | null }) => m.anexo?.tipo === 'comprovante')
+  assert.equal(enviados.length, 1)
+  const url = `/comprovantes/${enviados[0].anexo.comprovante_id}`
+  const r = await a.get(url)
+  assert.equal(r.headers['content-type'], 'image/png')
+  assert.equal(r.headers['x-content-type-options'], 'nosniff')
+  assert.equal((await (await abrir()).get(url)).statusCode, 404)
+})
+
+test('painel: so atendente entra, e conversa com o bot nao aparece', async () => {
+  const a = await abrir()
+  await a.post('/identificacao', dados())
+  assert.equal((await app.inject({ method: 'GET', url: LISTA })).statusCode, 401)
+  assert.equal((await (await entrar('admin', 'senha-admin')).chamar('GET', LISTA)).statusCode, 403)
+  const { rows: [c] } = await banco.pool.query("SELECT id FROM atendimento.conversas WHERE modo = 'bot' ORDER BY criada_em DESC LIMIT 1")
+  const atendente = await entrar('atendente', 'senha-atendente')
+  assert.equal((await atendente.chamar('GET', `${LISTA}/${c.id}`)).statusCode, 404)
+})
+
+test('atendimento completo: fila, assumir uma vez, responder, encerrar', async () => {
+  await banco.pool.query('TRUNCATE atendimento.conversas, atendimento.erros_cpf CASCADE')
+  const a = await abrir()
+  for (let i = 0; i < 3; i++) await a.post('/identificacao', dados('1980-01-01', '111.222.333-96'))
+  assert.equal((await a.get()).json().posicao, 1)
+  const atendente = await entrar('atendente', 'senha-atendente')
+  const [item] = (await atendente.chamar('GET', LISTA)).json()
+  assert.equal(item.motivo, 'verificacao_bloqueada')
+  const url = `${LISTA}/${item.id}`
+  const aberta = (await atendente.chamar('GET', url)).json()
+  assert.deepEqual([aberta.verificada, aberta.nome, aberta.cpf_nao_verificado], [false, null, '11122233396'])
+  // Sem verificacao, o painel nao consulta divida.
+  assert.equal((await atendente.chamar('GET', `${url}/divida`)).statusCode, 404)
+  const msg = { id: randomUUID(), texto: 'Oi, sou a Ana.' }
+  assert.equal((await atendente.chamar('POST', `${url}/mensagens`, msg)).statusCode, 409)
+  const cliques = await Promise.all([atendente.chamar('POST', `${url}/assumir`), atendente.chamar('POST', `${url}/assumir`)])
+  assert.deepEqual(cliques.map((r) => r.statusCode).sort(), [200, 409])
+  await atendente.chamar('POST', `${url}/mensagens`, msg)
+  await atendente.chamar('POST', `${url}/mensagens`, msg)
+  await a.post('/mensagens', { id: randomUUID(), texto: 'oi Ana' })
+  const visto = (await a.get()).json()
+  assert.equal(visto.modo, 'humano')
+  assert.equal(visto.mensagens.filter((m: { autor: string }) => m.autor === 'atendente').length, 1)
+  assert.equal((await atendente.chamar('POST', `${url}/encerrar`)).statusCode, 200)
+  assert.equal((await a.get()).json().modo, 'encerrada')
+  assert.equal((await atendente.chamar('GET', LISTA)).json().length, 0)
+})
+
+test('atendente resolve acordo incerto depois de conferir no ERP', async () => {
+  const a = await abrir()
+  await a.post('/identificacao', dados())
+  const { rows: [c] } = await banco.pool.query("UPDATE atendimento.conversas SET modo = 'humano', motivo_fila = 'acordo_incerto' WHERE modo = 'bot' RETURNING id")
+  const { rows: [x] } = await banco.pool.query(
+    `INSERT INTO atendimento.acordos (associado_id, boletos, total, entrada, parcelas, calculado_em, estado)
+     VALUES (2, '{1}', 60000, 18000, '{42000}', '2026-12-28', 'incerto') RETURNING id`)
+  const atendente = await entrar('atendente', 'senha-atendente')
+  const url = `${LISTA}/${c.id}/acordos/${x.id}/resolver`
+  assert.equal((await atendente.chamar('POST', url, { erp_acordo_id: 5 })).statusCode, 200)
+  assert.equal((await atendente.chamar('POST', url, { erp_acordo_id: null })).statusCode, 409)
+  assert.equal((await atendente.chamar('GET', `${LISTA}/${c.id}`)).json().acordos[0].estado, 'criado')
 })

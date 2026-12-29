@@ -11,7 +11,8 @@ services:
     volumes:
       - db:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U growth -d growth"]
+      # Pela rede: na criacao, o PostgreSQL sobe um servidor provisorio que so atende por socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U growth -d growth"]
       interval: 2s
       timeout: 3s
       retries: 30

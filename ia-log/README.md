@@ -39,6 +39,29 @@ Usei o Claude Code para analisar o teste, escrever o código, testar e revisar. 
 - **O que pedi:** "coloque o contexto e tbm tem q por a arquitetura e deixa mais legivel" (pedido nº 7).
 - **O que mudou:** cada decisão ganhou contexto, e a arquitetura ganhou diagrama e tabelas. Commit `d59a0ef`.
 
+## Problemas do enunciado e decisões que foram minhas
+
+Estes não são erros da IA. São pontos do teste que não faziam sentido, ou que se contradiziam, e que eu decidi.
+
+### Só o CPF não prova quem é o associado
+
+- **O problema:** a cobrança pediu acesso só com o CPF, mas qualquer pessoa pode saber o CPF de outra.
+- **O que a IA sugeriu:** um código de uso único enviado ao contato cadastrado. Ela não considerou a aprovação pelo aplicativo.
+- **O que eu propus:** verificação em duas etapas pelo app, parecida com o Steam Guard, com SMS como alternativa para quem não usa o app.
+- **O que entrou agora:** CPF e data de nascimento, para caber no prazo. O app e o SMS ficaram como próximo passo na D1 do [DECISOES.md](../DECISOES.md).
+
+### Regras de parcelamento que se contradizem
+
+- **O problema:** a política de 2025 e o FAQ falam em 6x sem entrada. A política de 2026 fala em até 4x com 30% de entrada.
+- **O que decidi:** vale a de 2026, "por ser a mais recente e possuir data de vigência explícita" (pedido nº 3). A primeira análise da IA também apontou essa divergência.
+- **O que mudou no sistema:** as regras de 2026 ficam no código, e a resposta antiga do FAQ fica fora do que a IA lê. Está na D4.
+
+### Baixa de boleto por imagem de comprovante
+
+- **O problema:** a cobrança pediu que o bot desse baixa com a foto do comprovante. Uma imagem pode ser falsa e não prova que o pagamento foi compensado.
+- **O que decidi:** "Não vamos permitir que a IA dê baixa automaticamente em um boleto apenas porque o associado enviou uma imagem de comprovante" (pedido nº 3). A primeira análise da IA também deixava a baixa fora do agente.
+- **O que mudou no sistema:** o bot consulta os pagamentos no ERP e guarda a imagem para o atendente. A baixa não existe no agente. Está na D3.
+
 ## Erros que os testes e as revisões pegaram
 
 Estes não fui eu que percebi. Apareceram nos testes, nos evals ou na auditoria que pedi.
